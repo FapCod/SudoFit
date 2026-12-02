@@ -1,0 +1,267 @@
+Especificación de Requerimientos de Software (SRS) — SudoFit
+1. Visión General y Contexto del Producto
+Nombre del Proyecto: SudoFit
+
+Propósito: Plataforma web progresiva (PWA / Mobile-First) multiusuario diseñada para combatir el sedentarismo por trabajo remoto, controlar la ansiedad alimentaria por falta de saciedad y guiar la recomposición corporal desde casa.
+
+Perfil de Usuario y Adaptabilidad: Escalable a cualquier usuario con sobrepeso u obesidad leve/moderada (ej. peso inicial 98 kg, estatura 173 cm, meta 80 kg), calculando automáticamente requerimientos calóricos y proteicos según biometría, nivel de experiencia y disponibilidad semanal (3 a 7 días).
+
+Inventario de Equipamiento Dinámico: El motor de rutinas se adapta a cualquier combinación que el usuario marque en casa:
+
+Sin equipo / Mobiliario: Peso corporal, silla firme, mesa resistente, pared, suelo, mochila cargada o botellas de agua.
+
+Accesorios y Calistenia: Colchoneta/mat, bandas elásticas, soportes de flexiones (push-up bars), barra de dominadas (de puerta o pared), rueda abdominal, soga de saltar.
+
+Pesas y Barras: Mancuernas ajustables con discos intercambiables, barra conectora acolchada, barra recta/Z olímpica o estándar, pesas rusas (kettlebells), banco plano/inclinable.
+
+2. Requerimientos Técnicos y Arquitectura
+2.1 Stack Tecnológico
+Frontend: Next.js (App Router) + React + TypeScript + Tailwind CSS + Lucide Icons + Recharts.
+
+Backend / API: Next.js Route Handlers / Server Actions con validación estricta de esquemas mediante Zod.
+
+Base de Datos Principal (Nube): Supabase (PostgreSQL + Supabase Auth + Supabase Storage) mediante Prisma ORM (o cliente tipado @supabase/ssr). No se usará Docker ni PostgreSQL local para evitar pérdida de datos.
+
+Arquitectura Híbrida de Caché (Local + Supabase):
+
+Datos estáticos / catálogo general (catálogo de ejercicios, guías de postura, alimentos base, equivalencias de equipamiento): Se sincronizan una sola vez por versión y se almacenan localmente en IndexedDB / localStorage para minimizar lecturas a Supabase y acelerar la carga.
+
+Datos transaccionales del usuario (sesiones, pesos, registros diarios, fotos privadas): Persisten directamente en Supabase con cola de sincronización offline en IndexedDB.
+
+Activos Visuales de Ejercicios: Ingestionados desde el repositorio local D:\GitHubProyects\exercises-dataset (mediante script de migración/optimización hacia /public/exercises o bucket público en Supabase Storage) mapeados por ID de ejercicio.
+
+Sistema de Alarmas Internas (PWA): Implementado 100% dentro de la propia aplicación mediante Web Notifications API, Service Worker (notificaciones locales programadas en segundo plano cuando la app está instalada como PWA) y Web Audio API (sonido de alarma + modal visual en pantalla cuando la app está abierta), sin depender de APIs externas de WhatsApp o Telegram.
+
+2.2 Seguridad y Protección de Datos (Crítico)
+Control de Acceso y Rutas Protegidas:
+
+Middleware de Next.js que intercepta todas las rutas privadas (/dashboard, /entrenar, /nutricion, /progreso, /api/private/*). Si un usuario no autenticado intenta acceder por URL directa, redirige inmediatamente a /login (HTTP 302/401).
+
+Row Level Security (RLS) obligatorio en Supabase: Todas las tablas transaccionales deben tener políticas RLS activas (auth.uid() = usuario_id) impidiendo que un usuario lea o modifique registros de otro alterando parámetros en la URL o payload.
+
+Validación de propiedad (Ownership check) en cada Endpoint/Server Action antes del acceso o mutación de datos.
+
+Higiene de Logs y Cero Fugas en Consola:
+
+Prohibido imprimir (console.log, console.error, console.dir) variables de entorno (SUPABASE_SERVICE_ROLE_KEY, tokens JWT, contraseñas o payloads sensibles) tanto en cliente como en servidor.
+
+Configurar sanitización de logs en producción y regla ESLint (no-console) para bloquear impresiones de depuración con datos sensibles antes del build.
+
+Variables secretas estrictamente sin prefijo NEXT_PUBLIC_ para evitar su exposición en el bundle del navegador.
+
+3. Requerimientos Funcionales (RF)
+RF-01: Onboarding Biométrico y Configuración Adaptativa
+RF-01.1: Al registrarse, el usuario ingresa: peso actual (kg), peso objetivo (kg), estatura (cm), edad, sexo, nivel de experiencia (principiante, intermedio, avanzado), días disponibles para entrenar (3, 4, 5, 6 o 7 días) y equipamiento disponible en casa mediante checkboxes múltiples (silla, colchoneta, bandas elásticas, soportes de flexiones, barra de dominadas, barra recta, mancuernas regulables, barra conectora, pesas rusas, banco, o ninguno / solo peso corporal, más campo opcional para agregar otro equipo).
+
+RF-01.2: El sistema calcula automáticamente las calorías objetivo iniciales (déficit moderado ~400–500 kcal bajo TDEE) y gramos de proteína diarios (~1.7–1.8 g/kg de peso actual o ajustado).
+
+RF-01.3 (Asesoría de Recuperación):
+
+Si el usuario es principiante y elige 6 o 7 días, el sistema muestra una advertencia preventiva recomendando iniciar con 3 o 4 días y dejar días de descanso activo para evitar lesiones articulares o fatiga del sistema nervioso.
+
+Incluir recomendaciones automáticas de recuperación muscular en los días de descanso (caminata ligera, movilidad articular y sugerencia de masajes descontracturantes o automasaje miofascial en espalda alta, cuello y zona lumbar por carga postural de oficina).
+
+RF-02: Motor de Entrenamiento Adaptativo en Casa
+RF-02.1 (Generación por Equipo y Días): Filtrar y construir la rutina semanal según los días elegidos (3 a 7) y los checkboxes de equipo marcados. Si el usuario solo tiene una silla o nada, sustituir automáticamente ejercicios de pesas o barras por variantes biomecánicas equivalentes (ej. Fondos en silla, Sentadilla búlgara con silla, Flexiones inclinadas/declinadas en silla, Remo invertido bajo mesa, Plancha abdominal). Si tiene barra de dominadas o barras de pesas, integrarlas en los días de tracción y fuerza.
+
+RF-02.2 (Guía Visual desde Dataset): Cada ejercicio debe enlazar su animación/imagen extraída de D:\GitHubProyects\exercises-dataset, acompañada de músculos trabajados y 3 claves de técnica segura.
+
+RF-02.3 (Registro de Series y Sobrecarga Progresiva): Mostrar la marca anterior (peso y repeticiones) y permitir registrar serie por serie con controles táctiles + / -. Si alcanza el máximo de repeticiones objetivo en todas las series, sugerir incrementar carga o dificultad en la siguiente sesión.
+
+RF-02.4 (Temporizador de Descanso): Cronómetro automático al completar cada serie (45s, 60s o 90s configurables) con alerta sonora/vibración.
+
+RF-03: Calculadora Dinámica de Discos (Mancuernas y Barras)
+RF-03.1: El usuario configura una sola vez su inventario real de discos y barras en casa (ej. 4 discos de 2.5 kg, 4 de 2 kg, 4 de 1.5 kg, 4 de 1.25 kg + peso de barra corta/larga/recta).
+
+RF-03.2: Dentro de la pantalla de entrenamiento o como herramienta rápida, el usuario ingresa el peso objetivo (ej. "Quiero cargar 14 kg" en mancuerna o "24 kg en barra armada") y el algoritmo calcula la combinación exacta de discos que debe colocar a cada lado para lograr ese peso (o el más cercano disponible).
+
+RF-04: Nutrición, Control de Saciedad e Hidratación Flexible
+RF-04.1 (Registro de Comidas y Banco Rápido): Registrar comidas con calorías, proteína (g) e índice de saciedad (1–5), más plantillas guardadas de platos frecuentes en 1 clic.
+
+RF-04.2 (Protocolo Anti-Ansiedad): Checklist pre-comida (líquido previo + mitad del plato con vegetales/volumen) y catálogo de snacks de alta saciedad y bajas calorías para horas de trabajo frente a la PC.
+
+RF-04.3 (Hidratación Flexible por Vasos o Botellas): Permitir registrar el consumo de agua tanto por vasos (250 ml) como por botellas/tomatodos personalizados (ej. botella de 1 litro, 2.5 litros o 3 litros), sumando el progreso en mililitros totales hacia la meta diaria (ej. 2,500 ml – 3,000 ml según peso).
+
+RF-05: TDEE Adaptativo (Ajuste Automático de Calorías)
+RF-05.1: Cada 14 días (2 semanas), un proceso analítico evalúa el promedio móvil de peso corporal de la semana 2 frente al promedio de la semana 1.
+
+RF-05.2: Si la adherencia registrada fue ≥ 80% y la pérdida de peso promedio fue menor a 0.5 kg en esas 2 semanas, el sistema genera una notificación inteligente proponiendo reducir automáticamente 100 kcal (o aumentar 1,500 pasos diarios) a la meta calórica vigente, permitiendo al usuario aceptar con 1 clic.
+
+RF-06: Anti-Sedentarismo y Alarmas Programables en la App
+RF-06.1 (Gestor de Alarmas Internas): Dentro de la sección "Alarmas y Pausas Activas", el usuario puede crear, editar, activar o silenciar sus propias alarmas diarias dentro de la app (precargadas por defecto a las 10:00 AM, 12:00 PM y 4:00 PM, con opción de agregar o cambiar cualquier hora y días de la semana).
+
+RF-06.2 (Ejecución Local sin APIs Externas): Al llegar la hora programada, la app dispara una notificación nativa del navegador/PWA (vía Service Worker) y, si la pestaña está abierta, reproduce un tono de alarma suave con un banner interactivo: "Hora de pararte 5 min y tomar agua" con botones de acción rápida (+250 ml agua, Pausa completada, Posponer 10 min).
+
+RF-06.3 (Temporizador Cíclico de Escritorio y Pasos): Opción de activar un temporizador recurrente cada 45 o 60 minutos mientras trabaja frente a la computadora, además del contador diario de pausas activas y pasos.
+
+RF-07: Progreso Biométrico y Evidencia Fotográfica Segura
+RF-07.1: Registro de peso (kg), perímetro de cintura (cm) y gráficos con línea de tendencia móvil de 7 días.
+
+RF-07.2 (Subida Privada y Guías de Seguridad): Subida privada de fotos (Frente, Perfil, Espalda) en bucket privado de Supabase Storage con comparador lado a lado (Día 1 vs. Actual).
+
+RF-07.3 (Aviso Obligatorio de Privacidad y Seguridad antes de Subir): Antes de habilitar el selector de archivos, mostrar un cuadro de recomendación clara indicando al usuario:
+
+No subir fotos con desnudos (usar ropa deportiva o short ajustado).
+
+No incluir niños ni terceros en el encuadre.
+
+Recomendar recortar o cubrir el rostro (opcionalmente ofrecer una herramienta rápida en cliente para difuminar o tapar la cara con un círculo antes de subir la imagen a la nube) para máxima seguridad personal.
+
+4. Requerimientos No Funcionales (RNF)
+RNF-01 (Interfaz y Usabilidad): Diseño Dark Mode nativo, responsivo (Mobile-First), controles grandes (>= 44px) para uso cómodo durante el entrenamiento y feedback visual inmediato.
+
+RNF-02 (Eficiencia de Red): Uso de caché local para datos generales/estáticos, reduciendo en >80% las consultas repetitivas a Supabase.
+
+RNF-03 (Resiliencia Offline): Persistencia temporal en IndexedDB durante sesiones de ejercicio sin internet con sincronización automática al recuperar conexión.
+
+RNF-04 (Privacidad de Archivos): Fotos corporales almacenadas en Supabase Storage con bucket privado (public: false) y acceso exclusivamente mediante Signed URLs temporales verificadas por usuario_id.
+
+
+5. Esquema de Base de Datos (Supabase / PostgreSQL)
+Crea las consultas a ejecutar en una carperta que este ordena por ejemplo : 1_crear, 2_tablas_index y asi sucesivamente para que cuando se tenga que ejecutr en supabase se ejecute sin errores. 
+Regla estricta: Nombres de tablas y columnas en español, formato snake_case, sin tildes, sin caracteres especiales y sin letra ñ.
+
+SQL
+-- 1. Perfiles de usuario (vinculado a auth.users de Supabase)
+CREATE TABLE perfiles_usuario (
+  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  nombre_completo TEXT NOT NULL,
+  estatura_cm INTEGER NOT NULL,
+  peso_inicial_kg NUMERIC(5,2) NOT NULL,
+  peso_objetivo_kg NUMERIC(5,2) NOT NULL,
+  nivel_experiencia TEXT NOT NULL CHECK (nivel_experiencia IN ('principiante', 'intermedio', 'avanzado')),
+  dias_entrenamiento_semana INTEGER NOT NULL CHECK (dias_entrenamiento_semana BETWEEN 3 AND 7),
+  equipamiento_disponible JSONB NOT NULL DEFAULT '[]', -- ej: ["silla", "barra_dominadas", "colchoneta", "mancuernas_regulables"]
+  inventario_discos JSONB NOT NULL DEFAULT '{}', -- ej: {"barra_corta_kg": 1.5, "discos": [{"peso_kg": 2.5, "cantidad": 4}]}
+  meta_calorias_diarias INTEGER NOT NULL,
+  meta_proteina_gramos INTEGER NOT NULL,
+  meta_agua_ml INTEGER NOT NULL DEFAULT 2500,
+  meta_pasos_diarios INTEGER NOT NULL DEFAULT 8000,
+  zona_horaria TEXT NOT NULL DEFAULT 'America/Lima',
+  creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 2. Alarmas internas programadas por el usuario en la app
+CREATE TABLE alarmas_usuario (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  usuario_id UUID NOT NULL REFERENCES perfiles_usuario(id) ON DELETE CASCADE,
+  etiqueta TEXT NOT NULL, -- ej: "Pararse de la silla y tomar agua"
+  hora_alarma TIME NOT NULL, -- ej: '10:00:00', '12:00:00', '16:00:00'
+  dias_semana JSONB NOT NULL DEFAULT '[1,2,3,4,5]', -- 1=Lunes ... 7=Domingo
+  sonido_activo BOOLEAN NOT NULL DEFAULT TRUE,
+  activa BOOLEAN NOT NULL DEFAULT TRUE,
+  creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 3. Catalogo maestro de ejercicios (sincronizable a cache local)
+CREATE TABLE catalogo_ejercicios (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  codigo_dataset TEXT UNIQUE NOT NULL, -- referencia a D:\GitHubProyects\exercises-dataset
+  nombre TEXT NOT NULL,
+  grupo_muscular TEXT NOT NULL,
+  equipamiento_requerido TEXT NOT NULL, -- 'ninguno', 'silla', 'colchoneta', 'bandas', 'soportes_flexiones', 'barra_dominadas', 'barra_recta', 'mancuernas', 'barra_armada', 'pesas_rusas'
+  nivel_dificultad TEXT NOT NULL,
+  ruta_animacion TEXT NOT NULL,
+  instrucciones_tecnica JSONB NOT NULL DEFAULT '[]',
+  version_catalogo INTEGER NOT NULL DEFAULT 1
+);
+
+-- 4. Rutinas asignadas al usuario
+CREATE TABLE rutinas_usuario (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  usuario_id UUID NOT NULL REFERENCES perfiles_usuario(id) ON DELETE CASCADE,
+  numero_dia INTEGER NOT NULL CHECK (numero_dia BETWEEN 1 AND 7),
+  titulo TEXT NOT NULL,
+  es_descanso_activo BOOLEAN NOT NULL DEFAULT FALSE,
+  recomendacion_recuperacion TEXT, -- ej: "Caminata 40 min + masaje descontracturante lumbar/cervical"
+  activa BOOLEAN NOT NULL DEFAULT TRUE,
+  creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 5. Ejercicios dentro de cada rutina del usuario
+CREATE TABLE rutina_ejercicios (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  rutina_id UUID NOT NULL REFERENCES rutinas_usuario(id) ON DELETE CASCADE,
+  ejercicio_id UUID NOT NULL REFERENCES catalogo_ejercicios(id),
+  orden INTEGER NOT NULL,
+  series_objetivo INTEGER NOT NULL,
+  repeticiones_min INTEGER NOT NULL,
+  repeticiones_max INTEGER NOT NULL,
+  descanso_segundos INTEGER NOT NULL DEFAULT 60
+);
+
+-- 6. Sesiones de entrenamiento realizadas
+CREATE TABLE sesiones_entrenamiento (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  usuario_id UUID NOT NULL REFERENCES perfiles_usuario(id) ON DELETE CASCADE,
+  rutina_id UUID NOT NULL REFERENCES rutinas_usuario(id),
+  iniciada_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  finalizada_en TIMESTAMPTZ,
+  notas TEXT
+);
+
+-- 7. Registro detallado por serie
+CREATE TABLE registro_series (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  sesion_id UUID NOT NULL REFERENCES sesiones_entrenamiento(id) ON DELETE CASCADE,
+  ejercicio_id UUID NOT NULL REFERENCES catalogo_ejercicios(id),
+  numero_serie INTEGER NOT NULL,
+  peso_usado_kg NUMERIC(5,2) NOT NULL DEFAULT 0,
+  repeticiones_completadas INTEGER NOT NULL,
+  esfuerzo_percibido INTEGER CHECK (esfuerzo_percibido BETWEEN 1 AND 10),
+  registrado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 8. Plantillas de comidas frecuentes del usuario
+CREATE TABLE plantillas_comidas (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  usuario_id UUID NOT NULL REFERENCES perfiles_usuario(id) ON DELETE CASCADE,
+  nombre_plato TEXT NOT NULL,
+  calorias INTEGER NOT NULL,
+  proteina_gramos INTEGER NOT NULL,
+  indice_saciedad INTEGER CHECK (indice_saciedad BETWEEN 1 AND 5) DEFAULT 4,
+  creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 9. Registro diario consolidado (nutricion, hidratacion y sedentarismo)
+CREATE TABLE registros_diarios (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  usuario_id UUID NOT NULL REFERENCES perfiles_usuario(id) ON DELETE CASCADE,
+  fecha DATE NOT NULL,
+  calorias_consumidas INTEGER NOT NULL DEFAULT 0,
+  proteina_consumida_gramos INTEGER NOT NULL DEFAULT 0,
+  agua_consumida_ml INTEGER NOT NULL DEFAULT 0, -- soporta vasos (250ml) o botellas (1000ml, 2500ml, 3000ml)
+  pausas_activas_completadas INTEGER NOT NULL DEFAULT 0,
+  pasos_diarios INTEGER NOT NULL DEFAULT 0,
+  comida_libre_usada BOOLEAN NOT NULL DEFAULT FALSE,
+  UNIQUE(usuario_id, fecha)
+);
+
+-- 10. Historial de ajustes automaticos de TDEE
+CREATE TABLE ajustes_caloricos_tdee (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  usuario_id UUID NOT NULL REFERENCES perfiles_usuario(id) ON DELETE CASCADE,
+  fecha_evaluacion DATE NOT NULL DEFAULT CURRENT_DATE,
+  peso_promedio_semana_1 NUMERIC(5,2) NOT NULL,
+  peso_promedio_semana_2 NUMERIC(5,2) NOT NULL,
+  calorias_anteriores INTEGER NOT NULL,
+  calorias_sugeridas INTEGER NOT NULL,
+  aceptado_por_usuario BOOLEAN,
+  creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 11. Metricas corporales y evidencia fotografica privada
+CREATE TABLE metricas_corporales (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  usuario_id UUID NOT NULL REFERENCES perfiles_usuario(id) ON DELETE CASCADE,
+  fecha_registro DATE NOT NULL DEFAULT CURRENT_DATE,
+  peso_kg NUMERIC(5,2) NOT NULL,
+  cintura_cm NUMERIC(5,2),
+  ruta_foto_frente TEXT,
+  ruta_foto_perfil TEXT,
+  ruta_foto_espalda TEXT,
+  creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+

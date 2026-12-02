@@ -1,0 +1,17 @@
+{
+  "name": "SudoFit — Recomposicion Corporal en Casa",
+  "short_name": "SudoFit",
+  "description": "Plataforma PWA multiusuario para entrenamiento adaptativo en casa, nutricion de alta saciedad y control de sedentarismo.",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#10b981",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64 32x32 24x24 16x16",
+      "type": "image/x-icon"
+    }
+  ]
+}
