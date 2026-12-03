@@ -18,6 +18,7 @@ import {
   Moon,
   Pencil,
   Play,
+  RefreshCw,
   Repeat,
   Sparkles,
   Utensils,
@@ -25,7 +26,10 @@ import {
 import { usePwaRuntime } from "@/components/PwaRuntimeProvider";
 import { DesgloseMetasFormula } from "@/components/DesgloseMetasModal";
 import { DIAS_SEMANA_OPCIONES } from "@/lib/domain/catalogos-onboarding";
-import { GUIAS_POSTURA_OFICINA } from "@/lib/domain/catalogos-estaticos";
+import {
+  FRASES_MOTIVACIONALES_CONSEJO,
+  GUIAS_POSTURA_OFICINA,
+} from "@/lib/domain/catalogos-estaticos";
 import { reproducirClickSuave } from "@/lib/alarmas/motor-alarmas-pwa";
 
 interface RutinaItemMin {
@@ -177,6 +181,7 @@ export default function DashboardPage() {
   const [editandoTablero, setEditandoTablero] = useState(false);
   const [ocultosTablero, setOcultosTablero] = useState<string[]>([]);
   const [navegandoEntreno, setNavegandoEntreno] = useState(false);
+  const [indiceConsejo, setIndiceConsejo] = useState(0);
 
   const semanaActual = useMemo(() => construirSemanaActual(), []);
   const isoHoy = semanaActual.find((d) => d.esHoy)?.isoDia ?? 1;
@@ -240,12 +245,18 @@ export default function DashboardPage() {
 
       const listaMetricas = metricasJson?.metricas ?? [];
       const ultimaMetricaFecha =
-        listaMetricas.length > 0 ? listaMetricas[0].fecha_registro : null;
+        listaMetricas.length > 0
+          ? listaMetricas[listaMetricas.length - 1].fecha_registro
+          : null;
       const diasSinPesarseCalc = ultimaMetricaFecha
         ? Math.floor(
             (Date.now() - new Date(ultimaMetricaFecha).getTime()) / 86400000,
           )
         : 7;
+
+      setIndiceConsejo(
+        Math.floor(Math.random() * FRASES_MOTIVACIONALES_CONSEJO.length),
+      );
 
       setState({
         perfil: perfilJson.perfil,
@@ -778,23 +789,69 @@ export default function DashboardPage() {
         <div className="grid gap-3.5 md:grid-cols-2">
           {/* Consejo del dia */}
           {!ocultosTablero.includes("consejo") && (
-            <Link
-              href="/progreso?tab=cuerpo"
-              className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/65 p-4 transition hover:border-zinc-700"
-            >
-              <div className="space-y-1">
-                <p className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-emerald-400 uppercase">
-                  <Lightbulb className="h-3.5 w-3.5" />
-                  Consejo del día
+            <div className="flex flex-col justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/65 p-4 transition hover:border-zinc-700">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-emerald-400 uppercase">
+                    <Lightbulb className="h-3.5 w-3.5" />
+                    Consejo del día
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      reproducirClickSuave();
+                      setIndiceConsejo((prev) => {
+                        if (FRASES_MOTIVACIONALES_CONSEJO.length <= 1) return 0;
+                        let next = Math.floor(
+                          Math.random() * FRASES_MOTIVACIONALES_CONSEJO.length,
+                        );
+                        if (next === prev) {
+                          next =
+                            (prev + 1) % FRASES_MOTIVACIONALES_CONSEJO.length;
+                        }
+                        return next;
+                      });
+                    }}
+                    aria-label="Cambiar consejo motivacional"
+                    className="inline-flex items-center gap-1 rounded-full border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-[10px] font-bold text-zinc-400 transition hover:border-emerald-500/40 hover:text-emerald-300"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    Otro
+                  </button>
+                </div>
+
+                <p className="text-sm leading-snug font-bold text-zinc-100">
+                  “
+                  {
+                    (
+                      FRASES_MOTIVACIONALES_CONSEJO[indiceConsejo] ??
+                      FRASES_MOTIVACIONALES_CONSEJO[0]
+                    ).frase
+                  }
+                  ”
                 </p>
-                <p className="text-xs leading-relaxed text-zinc-200">
+                <p className="text-xs leading-relaxed text-zinc-400">
                   {diasSinPesarse >= 7
-                    ? "Hace días que no te pesas. Mañana en ayunas y después del baño: así se ve la tendencia real."
-                    : `Catálogo offline listo (${catalogoEstado.total} ejercicios). Anota cada serie para que SudoFit ajuste tus cargas.`}
+                    ? "Hace días que no te pesas. Mañana en ayunas y después del baño: así ves tu tendencia real."
+                    : `${
+                        (
+                          FRASES_MOTIVACIONALES_CONSEJO[indiceConsejo] ??
+                          FRASES_MOTIVACIONALES_CONSEJO[0]
+                        ).detalle
+                      } (${catalogoEstado.total} ejercicios listos offline).`}
                 </p>
               </div>
-              <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
-            </Link>
+
+              {diasSinPesarse >= 7 && (
+                <Link
+                  href="/progreso?tab=cuerpo"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-400 hover:underline"
+                >
+                  Registrar peso de hoy
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </Link>
+              )}
+            </div>
           )}
 
           {/* Semana y racha */}

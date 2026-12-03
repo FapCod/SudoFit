@@ -143,3 +143,83 @@ export const GUIAS_POSTURA_OFICINA = [
       "Estiramiento de psoas en zancada arrodillada + liberacion suave de gluteo medio sentado con pelota.",
   },
 ];
+
+export interface ConsejoMotivacionalItem {
+  frase: string;
+  detalle: string;
+}
+
+export const FRASES_MOTIVACIONALES_CONSEJO: ConsejoMotivacionalItem[] = [
+  {
+    frase: "El dolor es la debilidad saliendo del cuerpo.",
+    detalle: "Cada repetición controlada te vuelve más fuerte que ayer.",
+  },
+  {
+    frase: "La disciplina le gana a la motivación cuando no tienes ganas.",
+    detalle: "Cumplir incluso en días pesados construye el resultado real.",
+  },
+  {
+    frase: "No entrenes solo hasta cansarte; entrena hasta superarte.",
+    detalle: "Anota tu peso y tus reps para vencer tu propia marca.",
+  },
+  {
+    frase: "Tu cuerpo escucha todo lo que tu mente le repite.",
+    detalle: "Enfócate en la técnica limpia de hoy, sin apuros.",
+  },
+  {
+    frase: "Lo que haces hoy frente al cansancio define cómo te ves en 3 meses.",
+    detalle: "La constancia semanal vence a cualquier rutina extrema.",
+  },
+  {
+    frase: "Una mala sesión le gana por goleada a cero sesiones.",
+    detalle: "Si tienes poco tiempo o energía, activa las superseries o baja 10% el peso.",
+  },
+  {
+    frase: "El músculo crece cuando descansas, comes proteína y duermes bien.",
+    detalle: "Apunta a tu meta de proteína diaria sin descuidar el sueño.",
+  },
+  {
+    frase: "Cada serie difícil es un depósito en tu salud futura.",
+    detalle: "Sostén la fase excéntrica 2 segundos y siente el trabajo.",
+  },
+  {
+    frase: "Pasar 8 horas sentado no define tu físico si te mueves con intención.",
+    detalle: "Levántate en cada pausa activa y suma tus pasos del día.",
+  },
+  {
+    frase: "No compites contra nadie en redes; compites contra tu versión de ayer.",
+    detalle: "1 repetición más o 1.25 kg más ya es progreso real.",
+  },
+  {
+    frase: "La grasa se va con paciencia y déficit; la fuerza se queda con constancia.",
+    detalle: "No busques prisa de una semana: confía en tu tendencia de 14 días.",
+  },
+  {
+    frase: "Hidratarte antes de comer corta el hambre falsa de raíz.",
+    detalle: "Un vaso grande de agua puede salvar tu déficit de la tarde.",
+  },
+  {
+    frase: "Nadie se arrepiente jamás de haber terminado su entrenamiento.",
+    detalle: "Empieza el calentamiento; el resto del cuerpo se suma en 5 minutos.",
+  },
+  {
+    frase: "Hazlo por ti, por tu energía diaria y por cómo quieres llegar a los 50.",
+    detalle: "La fuerza muscular es el mejor seguro de vida que puedes construir.",
+  },
+  {
+    frase: "Cuidar tus articulaciones hoy te permite entrenar fuerte todo el año.",
+    detalle: "Calienta siempre antes de tu primera serie pesada.",
+  },
+  {
+    frase: "El progreso no siempre se nota en el espejo diario, pero las fotos no mienten.",
+    detalle: "Registra tu peso y compara tus avances en Progreso cada 2 a 4 semanas.",
+  },
+  {
+    frase: "Menos excusas, más series bien hechas.",
+    detalle: "Aunque entrenes en casa con poco equipo, la intensidad manda.",
+  },
+  {
+    frase: "No negocies contigo cuando suena la alarma de pausa activa.",
+    detalle: "5 minutos de estiramiento recuperan tu espalda y mejoran tu enfoque.",
+  },
+];
