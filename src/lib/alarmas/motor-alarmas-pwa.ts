@@ -190,6 +190,35 @@ function obtenerAudioContext(): AudioContext | null {
 }
 
 /**
+ * Desbloquea el AudioContext ante un clic del usuario para permitir alertas futuras.
+ */
+export function desbloquearAudioAlarma(): void {
+  const ctx = obtenerAudioContext();
+  if (!ctx) return;
+  try {
+    if (ctx.state === "suspended") {
+      void ctx.resume().catch(() => null);
+    }
+  } catch {
+    // Ignorar si navegador bloquea
+  }
+}
+
+/**
+ * Hace vibrar el dispositivo movil (si el navegador soporta Vibration API).
+ */
+export function vibrarDispositivoAlarma(
+  patron: number[] = [320, 120, 320, 120, 480],
+): void {
+  if (typeof navigator === "undefined" || !("vibrate" in navigator)) return;
+  try {
+    navigator.vibrate(patron);
+  } catch {
+    // Ignorar si navegador restringe vibracion
+  }
+}
+
+/**
  * Reproduce un tic suave de reloj cada segundo mientras corre un cronometro.
  */
 export function reproducirTicReloj(acento = false): void {
@@ -246,7 +275,8 @@ export function reproducirClickSuave(): void {
 }
 
 /**
- * Reproduce cualquiera de los 6 sonidos sintetizados con Web Audio API.
+ * Reproduce cualquiera de los 6 sonidos sintetizados con Web Audio API
+ * aprovechando el maximo volumen seguro del dispositivo con compresor anticlip.
  */
 export function reproducirSonidoAlarma(
   tipo: TipoSonidoAlarma = "campana_suave",
@@ -257,22 +287,53 @@ export function reproducirSonidoAlarma(
   const patron = PATRONES_AUDIO[tipo] ?? PATRONES_AUDIO.campana_suave;
 
   try {
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.setValueAtTime(-12, ctx.currentTime);
+    compressor.knee.setValueAtTime(18, ctx.currentTime);
+    compressor.ratio.setValueAtTime(6, ctx.currentTime);
+    compressor.attack.setValueAtTime(0.003, ctx.currentTime);
+    compressor.release.setValueAtTime(0.15, ctx.currentTime);
+
+    const masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(0.98, ctx.currentTime);
+
+    compressor.connect(masterGain);
+    masterGain.connect(ctx.destination);
+
+    // Amplificador seguro (de 0.08..0.24 originales a ~0.75..0.95 real) + armonico de presencia
     for (const nota of patron) {
+      const t0 = ctx.currentTime + nota.inicio;
+      const dur = nota.duracion + 0.08;
+      const amplitudPrincipal = Math.min(0.95, Math.max(0.65, nota.volumen * 3.8));
+
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      const t0 = ctx.currentTime + nota.inicio;
-
-      osc.type = nota.tipo;
+      osc.type = nota.tipo === "sine" ? "triangle" : nota.tipo;
       osc.frequency.setValueAtTime(nota.freq, t0);
 
       gain.gain.setValueAtTime(0.001, t0);
-      gain.gain.exponentialRampToValueAtTime(nota.volumen, t0 + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.001, t0 + nota.duracion);
+      gain.gain.exponentialRampToValueAtTime(amplitudPrincipal, t0 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(compressor);
       osc.start(t0);
-      osc.stop(t0 + nota.duracion + 0.02);
+      osc.stop(t0 + dur + 0.02);
+
+      // Segundo armonico una octava arriba para destacar mejor en parlantes de laptop
+      const oscArm = ctx.createOscillator();
+      const gainArm = ctx.createGain();
+      oscArm.type = "sine";
+      oscArm.frequency.setValueAtTime(nota.freq * 2, t0);
+
+      gainArm.gain.setValueAtTime(0.001, t0);
+      gainArm.gain.exponentialRampToValueAtTime(amplitudPrincipal * 0.45, t0 + 0.02);
+      gainArm.gain.exponentialRampToValueAtTime(0.001, t0 + dur * 0.85);
+
+      oscArm.connect(gainArm);
+      gainArm.connect(compressor);
+      oscArm.start(t0);
+      oscArm.stop(t0 + dur + 0.02);
     }
   } catch {
     // El navegador puede requerir interaccion previa del usuario para AudioContext
@@ -304,6 +365,7 @@ export async function dispararNotificacionAlarma(
     const tono = alarma.tipo_sonido ?? obtenerSonidoParaAlarma(alarma.id);
     reproducirSonidoAlarma(tono);
   }
+  vibrarDispositivoAlarma();
 
   if (
     typeof Notification === "undefined" ||
@@ -313,11 +375,16 @@ export async function dispararNotificacionAlarma(
   }
 
   const titulo = "SudoFit — Pausa Activa";
-  const opciones: NotificationOptions = {
-    body: alarma.etiqueta || "Hora de pararte 5 min y tomar agua",
+  const opciones: NotificationOptions & {
+    vibrate?: number[];
+    renotify?: boolean;
+  } = {
+    body: alarma.etiqueta || "Hora de levantarte 5 min y tomar agua",
     icon: "/icon-192.png",
     tag: `sudofit-alarma-${alarma.id}`,
     requireInteraction: true,
+    renotify: true,
+    vibrate: [320, 120, 320, 120, 480],
     data: {
       alarmaId: alarma.id,
       acciones: ["+250 ml agua", "Pausa completada", "Posponer 10 min"],

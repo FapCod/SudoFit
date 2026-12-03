@@ -19,9 +19,12 @@ import {
 } from "@/lib/cache/indexeddb";
 import {
   alarmaCorrespondeAHora,
+  desbloquearAudioAlarma,
   dispararNotificacionAlarma,
+  obtenerPreferenciasSonido,
   registrarServiceWorkerSudoFit,
   reproducirSonidoAlarma,
+  vibrarDispositivoAlarma,
   type AlarmaProgramada,
   type TipoSonidoAlarma,
 } from "@/lib/alarmas/motor-alarmas-pwa";
@@ -339,7 +342,7 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
         if (prev <= 1) {
           const alarmaCiclica: AlarmaBannerActiva = {
             id: `escritorio-${Date.now()}`,
-            etiqueta: `Ciclo de ${escritorioIntervaloMin} min frente a la PC: parate 5 min y toma agua`,
+            etiqueta: `Ciclo de ${escritorioIntervaloMin} min frente a la PC: levántate 5 min y toma agua`,
             sonido_activo: true,
           };
           setAlarmaBanner(alarmaCiclica);
@@ -353,7 +356,26 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(tick);
   }, [escritorioActivo, escritorioIntervaloMin]);
 
+  // Refuerzo acustico y de vibracion mientras el banner de alarma siga abierto (hasta 3 repeticiones)
+  useEffect(() => {
+    if (!alarmaBanner || !alarmaBanner.sonido_activo || accionFeedback) return;
+    let repeticiones = 0;
+    const repetidor = setInterval(() => {
+      repeticiones += 1;
+      if (repeticiones > 3) {
+        clearInterval(repetidor);
+        return;
+      }
+      const prefs = obtenerPreferenciasSonido();
+      reproducirSonidoAlarma(prefs.predeterminado);
+      vibrarDispositivoAlarma();
+    }, 3800);
+
+    return () => clearInterval(repetidor);
+  }, [accionFeedback, alarmaBanner]);
+
   const toggleEscritorio = useCallback(() => {
+    desbloquearAudioAlarma();
     setEscritorioActivo((prev) => {
       const next = !prev;
       try {
@@ -373,6 +395,7 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
 
   const cambiarIntervaloEscritorio = useCallback(
     (minutos: 45 | 60) => {
+      desbloquearAudioAlarma();
       setEscritorioIntervaloMin(minutos);
       setEscritorioSegundosRestantes(minutos * 60);
       try {
@@ -391,7 +414,7 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
     (etiqueta?: string, tipoSonido?: TipoSonidoAlarma) => {
       const alarmaDemo: AlarmaBannerActiva = {
         id: `prueba-${Date.now()}`,
-        etiqueta: etiqueta || "Hora de pararte 5 min y tomar agua",
+        etiqueta: etiqueta || "Hora de levantarte 5 min y tomar agua",
         sonido_activo: true,
       };
       setAlarmaBanner(alarmaDemo);
@@ -488,7 +511,7 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
                     Pausa Activa SudoFit
                   </p>
                   <h2 className="text-lg font-bold text-zinc-50">
-                    Hora de pararte 5 min y tomar agua
+                    Hora de levantarte 5 min y tomar agua
                   </h2>
                 </div>
               </div>

@@ -41,10 +41,12 @@ self.addEventListener("message", (event) => {
   }
 
   const options = {
-    body: payload.options?.body || "Hora de pararte 5 min y tomar agua",
+    body: payload.options?.body || "Hora de levantarte 5 min y tomar agua",
     icon: payload.options?.icon || "/icon-192.png",
     tag: payload.options?.tag || "sudofit-pausa-activa",
     requireInteraction: true,
+    renotify: true,
+    vibrate: payload.options?.vibrate || [320, 120, 320, 120, 480],
     actions: [
       { action: "sumar_agua", title: "+250 ml agua" },
       { action: "pausa_completada", title: "Pausa completada" },

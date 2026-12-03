@@ -6,6 +6,7 @@ import {
   BellOff,
   BellRing,
   Footprints,
+  Loader2,
   Music,
   Play,
   Plus,
@@ -20,8 +21,10 @@ import {
   guardarPreferenciasSonido,
   obtenerPreferenciasSonido,
   PREFS_SONIDO_DEFAULT,
+  reproducirClickSuave,
   reproducirSonidoAlarma,
   suscribirPreferenciasSonido,
+  vibrarDispositivoAlarma,
   type PreferenciasSonido,
   type TipoSonidoAlarma,
 } from "@/lib/alarmas/motor-alarmas-pwa";
@@ -72,6 +75,7 @@ export default function AlarmasPage() {
   const [pasosInicial, setPasosInicial] = useState<string | null>(null);
 
   const [permisoNotif, setPermisoNotif] = useState<string>("default");
+  const [eliminandoIds, setEliminandoIds] = useState<string[]>([]);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -204,12 +208,32 @@ export default function AlarmasPage() {
     await recargarAlarmas();
   };
 
-  const eliminarAlarma = async (id: string) => {
-    await fetch(`/api/private/alarmas/${id}`, {
-      method: "DELETE",
-      credentials: "include",
-    });
-    await recargarAlarmas();
+  const eliminarAlarma = async (id: string, etiquetaAlarma: string) => {
+    if (eliminandoIds.includes(id)) return;
+    setErrorMsg(null);
+    reproducirClickSuave();
+    vibrarDispositivoAlarma([40]);
+    setEliminandoIds((prev) => [...prev, id]);
+
+    try {
+      const [res] = await Promise.all([
+        fetch(`/api/private/alarmas/${id}`, {
+          method: "DELETE",
+          credentials: "include",
+        }),
+        new Promise((resolve) => setTimeout(resolve, 320)),
+      ]);
+      if (res.ok) {
+        await recargarAlarmas();
+        setMensaje(`Alarma "${etiquetaAlarma}" eliminada.`);
+      } else {
+        setErrorMsg("No se pudo eliminar la alarma.");
+      }
+    } catch {
+      setErrorMsg("Error de red al eliminar la alarma.");
+    } finally {
+      setEliminandoIds((prev) => prev.filter((item) => item !== id));
+    }
   };
 
   const pasosNum = Number(pasosInput);
@@ -491,13 +515,16 @@ export default function AlarmasPage() {
             {alarmas.map((a) => {
               const tonoAlarma =
                 prefsSonido.por_alarma[a.id] ?? prefsSonido.predeterminado;
+              const eliminando = eliminandoIds.includes(a.id);
               return (
                 <div
                   key={a.id}
-                  className={`flex min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-2xl border p-4 ${
-                    a.activa
-                      ? "border-zinc-700 bg-zinc-900/70"
-                      : "border-zinc-800/60 bg-zinc-950/50 opacity-65"
+                  className={`flex min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-2xl border p-4 transition-all duration-300 ease-out ${
+                    eliminando
+                      ? "pointer-events-none -translate-x-4 scale-95 border-rose-500/60 bg-rose-500/15 opacity-0"
+                      : a.activa
+                        ? "border-zinc-700 bg-zinc-900/70"
+                        : "border-zinc-800/60 bg-zinc-950/50 opacity-65"
                   }`}
                 >
                   <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
@@ -559,11 +586,16 @@ export default function AlarmasPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void eliminarAlarma(a.id)}
-                        className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl border border-zinc-700 text-rose-400 hover:bg-rose-500/15"
+                        disabled={eliminando}
+                        onClick={() => void eliminarAlarma(a.id, a.etiqueta)}
+                        className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl border border-zinc-700 text-rose-400 hover:bg-rose-500/15 disabled:opacity-60"
                         aria-label="Eliminar alarma"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        {eliminando ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-4 w-4" />
+                        )}
                       </button>
                     </div>
                   </div>
