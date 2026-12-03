@@ -41,12 +41,20 @@ interface PwaRuntimeContextValue {
   escritorioActivo: boolean;
   escritorioIntervaloMin: 45 | 60;
   escritorioSegundosRestantes: number;
+  puedeInstalarPwa: boolean;
+  esAppInstalada: boolean;
+  instalarAppPwa: () => Promise<"accepted" | "dismissed" | "no_disponible">;
   toggleEscritorio: () => void;
   cambiarIntervaloEscritorio: (minutos: 45 | 60) => void;
   dispararAlarmaPrueba: (
     etiqueta?: string,
     tipoSonido?: TipoSonidoAlarma,
   ) => void;
+}
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
 const PwaRuntimeContext = createContext<PwaRuntimeContextValue | null>(null);
@@ -76,11 +84,39 @@ function subscribeOnline(cb: () => void) {
   };
 }
 
+function subscribeStandalone(cb: () => void) {
+  if (typeof window === "undefined") return () => {};
+  const mq = window.matchMedia("(display-mode: standalone)");
+  mq.addEventListener("change", cb);
+  window.addEventListener("appinstalled", cb);
+  return () => {
+    mq.removeEventListener("change", cb);
+    window.removeEventListener("appinstalled", cb);
+  };
+}
+
+function getIsStandalone(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    (window.navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
+}
+
 export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
   const isOnline = useSyncExternalStore(
     subscribeOnline,
     () => (typeof navigator === "undefined" ? true : navigator.onLine),
     () => true,
+  );
+  const esAppInstalada = useSyncExternalStore(
+    subscribeStandalone,
+    getIsStandalone,
+    () => false,
+  );
+  const [puedeInstalarPwa, setPuedeInstalarPwa] = useState(false);
+  const deferredInstallPromptRef = useRef<BeforeInstallPromptEvent | null>(
+    null,
   );
   const [colaPendiente, setColaPendiente] = useState(0);
   const [catalogoEstado, setCatalogoEstado] = useState({
@@ -229,11 +265,42 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
       void sincronizarAhora();
     };
 
+    const onBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      deferredInstallPromptRef.current = e as BeforeInstallPromptEvent;
+      setPuedeInstalarPwa(true);
+    };
+
+    const onAppInstalled = () => {
+      deferredInstallPromptRef.current = null;
+      setPuedeInstalarPwa(false);
+    };
+
     window.addEventListener("online", onOnline);
+    window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+    window.addEventListener("appinstalled", onAppInstalled);
     return () => {
       window.removeEventListener("online", onOnline);
+      window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", onAppInstalled);
     };
   }, [recargarAlarmas, refrescarCola, sincronizarAhora]);
+
+  const instalarAppPwa = useCallback(async () => {
+    const promptEvt = deferredInstallPromptRef.current;
+    if (!promptEvt) return "no_disponible" as const;
+    try {
+      await promptEvt.prompt();
+      const choice = await promptEvt.userChoice;
+      if (choice.outcome === "accepted") {
+        deferredInstallPromptRef.current = null;
+        setPuedeInstalarPwa(false);
+      }
+      return choice.outcome;
+    } catch {
+      return "no_disponible" as const;
+    }
+  }, []);
 
   // Verificador cada 15 segundos de alarmas programadas
   useEffect(() => {
@@ -393,6 +460,9 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
         escritorioActivo,
         escritorioIntervaloMin,
         escritorioSegundosRestantes,
+        puedeInstalarPwa,
+        esAppInstalada,
+        instalarAppPwa,
         toggleEscritorio,
         cambiarIntervaloEscritorio,
         dispararAlarmaPrueba,

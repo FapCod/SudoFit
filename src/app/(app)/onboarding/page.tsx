@@ -19,6 +19,7 @@ import {
   ReglaDeslizable,
   SelectorRuletaEdad,
 } from "@/components/onboarding/ControlesTactiles";
+import { TarjetaInstalarApp } from "@/components/TarjetaInstalarApp";
 import {
   ArmandoTuPlanView,
   DiaPorDiaView,
@@ -769,15 +770,7 @@ export default function OnboardingPage() {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4 text-sm text-zinc-300">
-              En el menú del navegador (los tres puntos en Chrome/Android o{" "}
-              <strong className="text-zinc-100">Compartir</strong> en Safari),
-              elige{" "}
-              <strong className="text-zinc-100">
-                Agregar a la pantalla principal
-              </strong>{" "}
-              o <strong className="text-zinc-100">Instalar app</strong>.
-            </div>
+            <TarjetaInstalarApp />
           </div>
         )}
 

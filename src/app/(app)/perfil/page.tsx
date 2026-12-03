@@ -18,7 +18,6 @@ import {
   MessageCircle,
   Ruler,
   ShieldCheck,
-  Smartphone,
   Target,
   Trash2,
   Utensils,
@@ -26,6 +25,7 @@ import {
 } from "lucide-react";
 import { CATALOGO_EQUIPAMIENTO_UI } from "@/lib/domain/catalogos-onboarding";
 import { usePwaRuntime } from "@/components/PwaRuntimeProvider";
+import { TarjetaInstalarApp } from "@/components/TarjetaInstalarApp";
 import {
   GestorSubvistaPerfil,
   type SubvistaPerfilId,
@@ -627,16 +627,7 @@ export default function PerfilPage() {
               )}
             </div>
 
-            <div className="flex items-center gap-3 px-4 py-4 text-xs text-zinc-400">
-              <Smartphone className="h-4 w-4 shrink-0 text-zinc-500" />
-              <span>
-                Para instalar como app: abre el menú de tu navegador →{" "}
-                <strong className="text-zinc-200">
-                  Agregar a la pantalla principal
-                </strong>
-                .
-              </span>
-            </div>
+            <TarjetaInstalarApp compacto />
           </div>
 
           {/* Feedback rapido */}
