@@ -1,5 +1,52 @@
 "use client";
 
+export type TipoSonidoAlarma =
+  | "campana_suave"
+  | "bambu_zen"
+  | "pulso_digital"
+  | "acorde_matinal"
+  | "energia_fit"
+  | "alerta_clasica";
+
+export interface DefinicionSonidoAlarma {
+  id: TipoSonidoAlarma;
+  nombre: string;
+  descripcion: string;
+}
+
+export const CATALOGO_SONIDOS_ALARMA: DefinicionSonidoAlarma[] = [
+  {
+    id: "campana_suave",
+    nombre: "Campana Suave",
+    descripcion: "Tono armonico relajado de 3 notas (Do-Mi-Sol).",
+  },
+  {
+    id: "bambu_zen",
+    nombre: "Bambu Zen",
+    descripcion: "Golpes calidos suaves tipo marimba para oficina.",
+  },
+  {
+    id: "pulso_digital",
+    nombre: "Pulso Digital",
+    descripcion: "Doble pulso limpio estilo reloj inteligente.",
+  },
+  {
+    id: "acorde_matinal",
+    nombre: "Acorde Matinal",
+    descripcion: "Arpegio brillante ascendente de 4 notas.",
+  },
+  {
+    id: "energia_fit",
+    nombre: "Energia Fit",
+    descripcion: "Secuencia ritmica energica ideal para series y descansos.",
+  },
+  {
+    id: "alerta_clasica",
+    nombre: "Alerta Clasica",
+    descripcion: "Timbre nitido de 3 repeticiones para no pasarla por alto.",
+  },
+];
+
 export interface AlarmaProgramada {
   id: string;
   etiqueta: string;
@@ -9,10 +56,100 @@ export interface AlarmaProgramada {
   activa: boolean;
 }
 
+export interface PreferenciasSonido {
+  predeterminado: TipoSonidoAlarma;
+  descanso_entrenamiento: TipoSonidoAlarma;
+  por_alarma: Record<string, TipoSonidoAlarma>;
+}
+
+const SOUND_PREFS_KEY = "sudofit_alarm_sound_prefs_v1";
+
+const PREFS_DEFAULT: PreferenciasSonido = {
+  predeterminado: "campana_suave",
+  descanso_entrenamiento: "energia_fit",
+  por_alarma: {},
+};
+
+export function obtenerPreferenciasSonido(): PreferenciasSonido {
+  if (typeof window === "undefined") return PREFS_DEFAULT;
+  try {
+    const raw = localStorage.getItem(SOUND_PREFS_KEY);
+    if (!raw) return PREFS_DEFAULT;
+    const parsed = JSON.parse(raw) as Partial<PreferenciasSonido>;
+    return {
+      predeterminado: parsed.predeterminado ?? PREFS_DEFAULT.predeterminado,
+      descanso_entrenamiento:
+        parsed.descanso_entrenamiento ?? PREFS_DEFAULT.descanso_entrenamiento,
+      por_alarma: parsed.por_alarma ?? {},
+    };
+  } catch {
+    return PREFS_DEFAULT;
+  }
+}
+
+export function guardarPreferenciasSonido(prefs: PreferenciasSonido): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(SOUND_PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // localStorage no disponible
+  }
+}
+
+export function obtenerSonidoParaAlarma(alarmaId: string): TipoSonidoAlarma {
+  const prefs = obtenerPreferenciasSonido();
+  return prefs.por_alarma[alarmaId] ?? prefs.predeterminado;
+}
+
+interface PasoNota {
+  freq: number;
+  inicio: number;
+  duracion: number;
+  tipo: OscillatorType;
+  volumen: number;
+}
+
+const PATRONES_AUDIO: Record<TipoSonidoAlarma, PasoNota[]> = {
+  campana_suave: [
+    { freq: 523.25, inicio: 0, duracion: 0.35, tipo: "sine", volumen: 0.18 },
+    { freq: 659.25, inicio: 0.18, duracion: 0.35, tipo: "sine", volumen: 0.18 },
+    { freq: 783.99, inicio: 0.36, duracion: 0.45, tipo: "sine", volumen: 0.2 },
+  ],
+  bambu_zen: [
+    { freq: 392.0, inicio: 0, duracion: 0.22, tipo: "triangle", volumen: 0.22 },
+    { freq: 493.88, inicio: 0.22, duracion: 0.22, tipo: "triangle", volumen: 0.2 },
+    { freq: 587.33, inicio: 0.44, duracion: 0.32, tipo: "triangle", volumen: 0.18 },
+  ],
+  pulso_digital: [
+    { freq: 880, inicio: 0, duracion: 0.12, tipo: "sine", volumen: 0.18 },
+    { freq: 880, inicio: 0.18, duracion: 0.12, tipo: "sine", volumen: 0.18 },
+    { freq: 1046.5, inicio: 0.4, duracion: 0.2, tipo: "sine", volumen: 0.2 },
+  ],
+  acorde_matinal: [
+    { freq: 440, inicio: 0, duracion: 0.25, tipo: "sine", volumen: 0.16 },
+    { freq: 554.37, inicio: 0.14, duracion: 0.25, tipo: "sine", volumen: 0.16 },
+    { freq: 659.25, inicio: 0.28, duracion: 0.25, tipo: "sine", volumen: 0.18 },
+    { freq: 880, inicio: 0.42, duracion: 0.45, tipo: "sine", volumen: 0.2 },
+  ],
+  energia_fit: [
+    { freq: 587.33, inicio: 0, duracion: 0.14, tipo: "triangle", volumen: 0.22 },
+    { freq: 739.99, inicio: 0.15, duracion: 0.14, tipo: "triangle", volumen: 0.22 },
+    { freq: 880, inicio: 0.3, duracion: 0.16, tipo: "triangle", volumen: 0.24 },
+    { freq: 1174.66, inicio: 0.48, duracion: 0.32, tipo: "sine", volumen: 0.24 },
+  ],
+  alerta_clasica: [
+    { freq: 987.77, inicio: 0, duracion: 0.14, tipo: "square", volumen: 0.08 },
+    { freq: 987.77, inicio: 0.22, duracion: 0.14, tipo: "square", volumen: 0.08 },
+    { freq: 987.77, inicio: 0.44, duracion: 0.2, tipo: "square", volumen: 0.09 },
+  ],
+};
+
 /**
- * Reproduce un tono suave sintetizado con Web Audio API (sin archivos ni APIs externas).
+ * Reproduce cualquiera de los 6 sonidos sintetizados con Web Audio API.
  */
-export function reproducirTonoAlarmaSuave(): void {
+export function reproducirSonidoAlarma(
+  tipo: TipoSonidoAlarma = "campana_suave",
+): void {
   if (typeof window === "undefined") return;
   const AudioCtx =
     window.AudioContext ||
@@ -20,29 +157,35 @@ export function reproducirTonoAlarmaSuave(): void {
       .webkitAudioContext;
   if (!AudioCtx) return;
 
+  const patron = PATRONES_AUDIO[tipo] ?? PATRONES_AUDIO.campana_suave;
+
   try {
     const ctx = new AudioCtx();
-    const notas = [523.25, 659.25, 783.99]; // Do5 - Mi5 - Sol5
-    notas.forEach((freq, idx) => {
+    for (const nota of patron) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      const inicio = ctx.currentTime + idx * 0.18;
+      const t0 = ctx.currentTime + nota.inicio;
 
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, inicio);
+      osc.type = nota.tipo;
+      osc.frequency.setValueAtTime(nota.freq, t0);
 
-      gain.gain.setValueAtTime(0.001, inicio);
-      gain.gain.exponentialRampToValueAtTime(0.18, inicio + 0.04);
-      gain.gain.exponentialRampToValueAtTime(0.001, inicio + 0.35);
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.exponentialRampToValueAtTime(nota.volumen, t0 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + nota.duracion);
 
       osc.connect(gain);
       gain.connect(ctx.destination);
-      osc.start(inicio);
-      osc.stop(inicio + 0.36);
-    });
+      osc.start(t0);
+      osc.stop(t0 + nota.duracion + 0.02);
+    }
   } catch {
     // El navegador puede requerir interaccion previa del usuario para AudioContext
   }
+}
+
+export function reproducirTonoAlarmaSuave(): void {
+  const prefs = obtenerPreferenciasSonido();
+  reproducirSonidoAlarma(prefs.predeterminado);
 }
 
 export async function registrarServiceWorkerSudoFit(): Promise<ServiceWorkerRegistration | null> {
@@ -57,13 +200,19 @@ export async function registrarServiceWorkerSudoFit(): Promise<ServiceWorkerRegi
 }
 
 export async function dispararNotificacionAlarma(
-  alarma: Pick<AlarmaProgramada, "id" | "etiqueta" | "sonido_activo">,
+  alarma: Pick<AlarmaProgramada, "id" | "etiqueta" | "sonido_activo"> & {
+    tipo_sonido?: TipoSonidoAlarma;
+  },
 ): Promise<void> {
   if (alarma.sonido_activo) {
-    reproducirTonoAlarmaSuave();
+    const tono = alarma.tipo_sonido ?? obtenerSonidoParaAlarma(alarma.id);
+    reproducirSonidoAlarma(tono);
   }
 
-  if (typeof Notification === "undefined" || Notification.permission !== "granted") {
+  if (
+    typeof Notification === "undefined" ||
+    Notification.permission !== "granted"
+  ) {
     return;
   }
 

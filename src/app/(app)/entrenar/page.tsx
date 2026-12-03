@@ -13,33 +13,16 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { CalculadoraDiscosWidget } from "@/components/CalculadoraDiscosWidget";
+import {
+  EntrenamientoGuiadoPlayer,
+  type EjercicioGuiadoItem,
+} from "@/components/EntrenamientoGuiadoPlayer";
 import { usePwaRuntime } from "@/components/PwaRuntimeProvider";
-import { reproducirTonoAlarmaSuave } from "@/lib/alarmas/motor-alarmas-pwa";
+import {
+  obtenerPreferenciasSonido,
+  reproducirSonidoAlarma,
+} from "@/lib/alarmas/motor-alarmas-pwa";
 import type { InventarioDiscos } from "@/types/database";
-
-interface EjercicioRutinaItem {
-  id: string;
-  ejercicio_id: string;
-  orden: number;
-  series_objetivo: number;
-  repeticiones_min: number;
-  repeticiones_max: number;
-  descanso_segundos: number;
-  catalogo: {
-    id: string;
-    nombre: string;
-    grupo_muscular: string;
-    musculo_objetivo: string;
-    musculos_secundarios: string[];
-    equipamiento_requerido: string;
-    ruta_animacion: string;
-    claves_tecnica_segura: string[];
-  } | null;
-  marca_anterior: {
-    peso_usado_kg: number;
-    repeticiones_completadas: number;
-  } | null;
-}
 
 interface RutinaDia {
   id: string;
@@ -47,7 +30,7 @@ interface RutinaDia {
   titulo: string;
   es_descanso_activo: boolean;
   recomendacion_recuperacion: string | null;
-  ejercicios: EjercicioRutinaItem[];
+  ejercicios: EjercicioGuiadoItem[];
 }
 
 export default function EntrenarPage() {
@@ -60,6 +43,7 @@ export default function EntrenarPage() {
   });
 
   const [sesionId, setSesionId] = useState<string | null>(null);
+  const [modoGuiado, setModoGuiado] = useState(false);
   const [seriesPorEjercicio, setSeriesPorEjercicio] = useState<
     Record<string, Array<{ serie: number; peso: number; reps: number }>>
   >({});
@@ -101,7 +85,8 @@ export default function EntrenarPage() {
         for (const ej of r.ejercicios) {
           defaults[ej.ejercicio_id] = {
             peso: ej.marca_anterior?.peso_usado_kg ?? 0,
-            reps: ej.marca_anterior?.repeticiones_completadas ?? ej.repeticiones_min,
+            reps:
+              ej.marca_anterior?.repeticiones_completadas ?? ej.repeticiones_min,
             rpe: 8,
           };
         }
@@ -116,14 +101,15 @@ export default function EntrenarPage() {
     void cargarDatos();
   }, [cargarDatos]);
 
-  // Cronometro de descanso con alerta sonora y vibracion al llegar a 0
+  // Cronometro de descanso en vista lista
   useEffect(() => {
-    if (descansoRestante <= 0) return;
+    if (modoGuiado || descansoRestante <= 0) return;
 
     const timer = setInterval(() => {
       setDescansoRestante((prev) => {
         if (prev <= 1) {
-          reproducirTonoAlarmaSuave();
+          const prefs = obtenerPreferenciasSonido();
+          reproducirSonidoAlarma(prefs.descanso_entrenamiento);
           if (typeof navigator !== "undefined" && "vibrate" in navigator) {
             navigator.vibrate([200, 100, 200]);
           }
@@ -134,7 +120,7 @@ export default function EntrenarPage() {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [descansoRestante]);
+  }, [descansoRestante, modoGuiado]);
 
   const rutinaActual = rutinas[diaActivoIdx] ?? null;
 
@@ -151,7 +137,9 @@ export default function EntrenarPage() {
     if (res.ok && json.sesion?.id) {
       setSesionId(json.sesion.id);
       setSeriesPorEjercicio({});
-      setEstadoSesionMsg("Sesion iniciada. Registra cada serie al completar.");
+      setSobrecargaMsg({});
+      setModoGuiado(true);
+      setEstadoSesionMsg("Sesion iniciada en modo guiado.");
     }
   };
 
@@ -164,11 +152,12 @@ export default function EntrenarPage() {
       body: JSON.stringify({ sesion_id: sesionId }),
     });
     setSesionId(null);
+    setModoGuiado(false);
     setEstadoSesionMsg("Sesion finalizada y guardada en tu historial.");
     void cargarDatos();
   };
 
-  const registrarSerie = async (ej: EjercicioRutinaItem) => {
+  const registrarSerie = async (ej: EjercicioGuiadoItem) => {
     if (!sesionId) {
       setEstadoSesionMsg("Presiona 'Iniciar sesion' antes de registrar series.");
       return;
@@ -203,8 +192,9 @@ export default function EntrenarPage() {
       ],
     }));
 
-    // Activar temporizador de descanso automatico
-    setDescansoRestante(descansoPreset);
+    if (!modoGuiado) {
+      setDescansoRestante(descansoPreset);
+    }
 
     if (encoladoOffline) {
       setSobrecargaMsg((prev) => ({
@@ -251,6 +241,34 @@ export default function EntrenarPage() {
     );
   }
 
+  // Modo Guiado Ejercicio por Ejercicio (se activa al darle Iniciar sesion)
+  if (
+    modoGuiado &&
+    sesionId &&
+    rutinaActual &&
+    !rutinaActual.es_descanso_activo &&
+    rutinaActual.ejercicios.length > 0
+  ) {
+    return (
+      <EntrenamientoGuiadoPlayer
+        tituloRutina={rutinaActual.titulo}
+        ejercicios={rutinaActual.ejercicios}
+        descansoPreset={descansoPreset}
+        inputsEjercicio={inputsEjercicio}
+        seriesPorEjercicio={seriesPorEjercicio}
+        sobrecargaMsg={sobrecargaMsg}
+        inventarioDiscos={inventarioDiscos}
+        onActualizarInput={(ejercicioId, val) =>
+          setInputsEjercicio((prev) => ({ ...prev, [ejercicioId]: val }))
+        }
+        onRegistrarSerie={registrarSerie}
+        onFinalizarSesion={finalizarSesion}
+        onSalirALista={() => setModoGuiado(false)}
+        onInventarioGuardado={(inv) => setInventarioDiscos(inv)}
+      />
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -259,16 +277,16 @@ export default function EntrenarPage() {
             Entrenamiento en Casa
           </h1>
           <p className="text-sm text-zinc-400">
-            Animaciones WebP cacheadas, registro serie a serie y sobrecarga
-            progresiva.
+            Vista general de tu rutina. Al presionar &ldquo;Iniciar sesion&rdquo;
+            pasaras al modo guiado ejercicio por ejercicio.
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => void regenerarRutinas()}
-          disabled={regenerando}
-          className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
+          disabled={regenerando || Boolean(sesionId)}
+          className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
         >
           <RefreshCw className={`h-4 w-4 ${regenerando ? "animate-spin" : ""}`} />
           Regenerar rutina segun mi equipo
@@ -282,8 +300,9 @@ export default function EntrenarPage() {
             <button
               key={r.id}
               type="button"
+              disabled={Boolean(sesionId)}
               onClick={() => setDiaActivoIdx(idx)}
-              className={`min-h-[44px] rounded-xl px-4 text-xs font-bold transition ${
+              className={`min-h-[44px] rounded-xl px-4 text-xs font-bold transition disabled:opacity-60 ${
                 idx === diaActivoIdx
                   ? "bg-emerald-500 text-zinc-950"
                   : "border border-zinc-700 bg-zinc-950 text-zinc-300 hover:bg-zinc-800"
@@ -346,7 +365,7 @@ export default function EntrenarPage() {
             </div>
 
             {!rutinaActual.es_descanso_activo && (
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {!sesionId ? (
                   <button
                     type="button"
@@ -354,17 +373,27 @@ export default function EntrenarPage() {
                     className="flex min-h-[46px] items-center gap-2 rounded-xl bg-emerald-500 px-5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400"
                   >
                     <Play className="h-4 w-4" />
-                    Iniciar sesion
+                    Iniciar sesion guiada
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => void finalizarSesion()}
-                    className="flex min-h-[46px] items-center gap-2 rounded-xl bg-sky-500 px-5 text-sm font-semibold text-zinc-950 hover:bg-sky-400"
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    Finalizar sesion
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setModoGuiado(true)}
+                      className="flex min-h-[46px] items-center gap-2 rounded-xl bg-emerald-500 px-5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400"
+                    >
+                      <Play className="h-4 w-4" />
+                      Reanudar modo guiado
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void finalizarSesion()}
+                      className="flex min-h-[46px] items-center gap-2 rounded-xl bg-sky-500 px-5 text-sm font-semibold text-zinc-950 hover:bg-sky-400"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      Finalizar sesion
+                    </button>
+                  </>
                 )}
               </div>
             )}
@@ -379,11 +408,16 @@ export default function EntrenarPage() {
                 rpe: 8,
               };
               const registradas = seriesPorEjercicio[ej.ejercicio_id] ?? [];
+              const completado = registradas.length >= ej.series_objetivo;
 
               return (
                 <article
                   key={ej.id}
-                  className="flex flex-col justify-between rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5"
+                  className={`flex flex-col justify-between rounded-2xl border p-5 ${
+                    completado
+                      ? "border-emerald-500/40 bg-zinc-900/80"
+                      : "border-zinc-800 bg-zinc-900/70"
+                  }`}
                 >
                   <div className="space-y-4">
                     <div className="flex items-start gap-4">
@@ -400,9 +434,18 @@ export default function EntrenarPage() {
                         </div>
                       )}
                       <div className="min-w-0 flex-1">
-                        <span className="inline-block rounded-md bg-zinc-800 px-2 py-0.5 text-[11px] font-semibold uppercase text-emerald-400">
-                          {cat?.grupo_muscular} · {cat?.musculo_objetivo}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-block rounded-md bg-zinc-800 px-2 py-0.5 text-[11px] font-semibold uppercase text-emerald-400">
+                            {cat?.grupo_muscular} · {cat?.musculo_objetivo}
+                          </span>
+                          {completado && (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                              <CheckCircle2 className="h-3 w-3" />
+                              Completado ({registradas.length}/
+                              {ej.series_objetivo})
+                            </span>
+                          )}
+                        </div>
                         <h3 className="mt-1 text-base font-bold text-zinc-50">
                           {ej.orden}. {cat?.nombre ?? "Ejercicio"}
                         </h3>
@@ -414,8 +457,8 @@ export default function EntrenarPage() {
                         {ej.marca_anterior && (
                           <p className="mt-1 inline-flex items-center gap-1 rounded-md bg-sky-500/10 px-2 py-0.5 text-xs font-medium text-sky-300">
                             <Dumbbell className="h-3.5 w-3.5" />
-                            Marca anterior: {ej.marca_anterior.peso_usado_kg} kg ×{" "}
-                            {ej.marca_anterior.repeticiones_completadas} reps
+                            Marca anterior: {ej.marca_anterior.peso_usado_kg} kg
+                            × {ej.marca_anterior.repeticiones_completadas} reps
                           </p>
                         )}
                       </div>
@@ -489,7 +532,7 @@ export default function EntrenarPage() {
                                 ...p,
                                 [ej.ejercicio_id]: {
                                   ...vals,
-                                  reps: Math.max(0, vals.reps - 1),
+                                  reps: Math.max(1, vals.reps - 1),
                                 },
                               }))
                             }
@@ -523,10 +566,15 @@ export default function EntrenarPage() {
                       type="button"
                       disabled={vals.reps < 1}
                       onClick={() => void registrarSerie(ej)}
-                      className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-45"
+                      className={`flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45 ${
+                        completado
+                          ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                          : "bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
+                      }`}
                     >
-                      Registrar Serie {registradas.length + 1} /{" "}
-                      {ej.series_objetivo}
+                      {completado
+                        ? `+ Serie extra (${registradas.length} / ${ej.series_objetivo} completadas)`
+                        : `Registrar Serie ${registradas.length + 1} / ${ej.series_objetivo}`}
                     </button>
 
                     {registradas.length > 0 && (

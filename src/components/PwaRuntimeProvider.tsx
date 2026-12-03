@@ -21,8 +21,9 @@ import {
   alarmaCorrespondeAHora,
   dispararNotificacionAlarma,
   registrarServiceWorkerSudoFit,
-  reproducirTonoAlarmaSuave,
+  reproducirSonidoAlarma,
   type AlarmaProgramada,
+  type TipoSonidoAlarma,
 } from "@/lib/alarmas/motor-alarmas-pwa";
 
 interface PwaRuntimeContextValue {
@@ -42,7 +43,10 @@ interface PwaRuntimeContextValue {
   escritorioSegundosRestantes: number;
   toggleEscritorio: () => void;
   cambiarIntervaloEscritorio: (minutos: 45 | 60) => void;
-  dispararAlarmaPrueba: (etiqueta?: string) => void;
+  dispararAlarmaPrueba: (
+    etiqueta?: string,
+    tipoSonido?: TipoSonidoAlarma,
+  ) => void;
 }
 
 const PwaRuntimeContext = createContext<PwaRuntimeContextValue | null>(null);
@@ -316,16 +320,25 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
     [escritorioActivo],
   );
 
-  const dispararAlarmaPrueba = useCallback((etiqueta?: string) => {
-    const alarmaDemo: AlarmaBannerActiva = {
-      id: `prueba-${Date.now()}`,
-      etiqueta: etiqueta || "Hora de pararte 5 min y tomar agua",
-      sonido_activo: true,
-    };
-    setAlarmaBanner(alarmaDemo);
-    reproducirTonoAlarmaSuave();
-    void dispararNotificacionAlarma(alarmaDemo);
-  }, []);
+  const dispararAlarmaPrueba = useCallback(
+    (etiqueta?: string, tipoSonido?: TipoSonidoAlarma) => {
+      const alarmaDemo: AlarmaBannerActiva = {
+        id: `prueba-${Date.now()}`,
+        etiqueta: etiqueta || "Hora de pararte 5 min y tomar agua",
+        sonido_activo: true,
+      };
+      setAlarmaBanner(alarmaDemo);
+      if (tipoSonido) {
+        reproducirSonidoAlarma(tipoSonido);
+      }
+      void dispararNotificacionAlarma({
+        ...alarmaDemo,
+        sonido_activo: !tipoSonido,
+        tipo_sonido: tipoSonido,
+      });
+    },
+    [],
+  );
 
   const handleSumarAgua = async () => {
     await ejecutarConResiliencia({

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { alarmaCorrespondeAHora } from "@/lib/alarmas/motor-alarmas-pwa";
+import {
+  alarmaCorrespondeAHora,
+  CATALOGO_SONIDOS_ALARMA,
+  obtenerSonidoParaAlarma,
+} from "@/lib/alarmas/motor-alarmas-pwa";
 
 describe("motor-alarmas-pwa (RF-06)", () => {
   const alarmaBase = {
@@ -28,5 +32,12 @@ describe("motor-alarmas-pwa (RF-06)", () => {
         new Date(2026, 11, 2, 10, 0, 0),
       ),
     ).toBe(false);
+  });
+
+  it("expone multiples sonidos seleccionables y valor por defecto seguro", () => {
+    expect(CATALOGO_SONIDOS_ALARMA.length).toBeGreaterThanOrEqual(6);
+    const ids = new Set(CATALOGO_SONIDOS_ALARMA.map((s) => s.id));
+    expect(ids.size).toBe(CATALOGO_SONIDOS_ALARMA.length);
+    expect(obtenerSonidoParaAlarma("al-1")).toBe("campana_suave");
   });
 });
