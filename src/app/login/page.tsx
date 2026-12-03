@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, Lock, Mail } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
@@ -55,22 +55,37 @@ export default function LoginPage() {
 
   return (
     <main className="flex flex-1 items-center justify-center bg-zinc-950 px-4 py-10">
-      <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6 sm:p-8">
-        <div className="mb-6 flex items-center gap-3">
-          <Image
-            src="/logo-sudofit.webp"
-            alt="Logo SudoFit"
-            width={44}
-            height={44}
-            className="h-11 w-11 rounded-xl object-cover"
-          />
-          <div>
-            <h1 className="text-xl font-bold text-zinc-50">Iniciar sesion</h1>
-            <p className="text-sm text-zinc-400">
-              Accede a tu plan de recomposicion corporal
-            </p>
+      <div className="w-full max-w-md space-y-4">
+        <Link
+          href="/"
+          className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/60 px-3.5 text-xs font-semibold text-zinc-300 transition hover:border-zinc-700 hover:bg-zinc-900 hover:text-zinc-100"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Volver al inicio
+        </Link>
+
+        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6 sm:p-8">
+          <div className="mb-6 flex items-center gap-3">
+            <Link
+              href="/"
+              aria-label="Ir al inicio"
+              className="shrink-0 rounded-xl transition hover:opacity-85"
+            >
+              <Image
+                src="/logo-sudofit.webp"
+                alt="Logo SudoFit"
+                width={44}
+                height={44}
+                className="h-11 w-11 rounded-xl object-cover"
+              />
+            </Link>
+            <div>
+              <h1 className="text-xl font-bold text-zinc-50">Iniciar sesion</h1>
+              <p className="text-sm text-zinc-400">
+                Accede a tu plan de recomposicion corporal
+              </p>
+            </div>
           </div>
-        </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -145,15 +160,16 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-zinc-400">
-          ¿Aun no tienes cuenta?{" "}
-          <Link
-            href="/registro"
-            className="font-semibold text-emerald-400 hover:underline"
-          >
-            Registrate gratis
-          </Link>
-        </p>
+          <p className="mt-6 text-center text-sm text-zinc-400">
+            ¿Aun no tienes cuenta?{" "}
+            <Link
+              href="/registro"
+              className="font-semibold text-emerald-400 hover:underline"
+            >
+              Registrate gratis
+            </Link>
+          </p>
+        </div>
       </div>
     </main>
   );
