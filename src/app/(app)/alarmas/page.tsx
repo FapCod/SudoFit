@@ -12,6 +12,7 @@ import {
   Trash2,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react";
 import { usePwaRuntime } from "@/components/PwaRuntimeProvider";
 import {
@@ -32,6 +33,11 @@ const DIAS_ETIQUETAS = [
   { id: 6, label: "S" },
   { id: 7, label: "D" },
 ];
+
+type ObjetivoModalSonido =
+  | { tipo: "global" }
+  | { tipo: "alarma"; id: string; etiqueta: string }
+  | null;
 
 export default function AlarmasPage() {
   const {
@@ -55,6 +61,7 @@ export default function AlarmasPage() {
   const [prefsSonido, setPrefsSonido] = useState<PreferenciasSonido>(() =>
     obtenerPreferenciasSonido(),
   );
+  const [modalSonido, setModalSonido] = useState<ObjetivoModalSonido>(null);
   const [guardando, setGuardando] = useState(false);
 
   const [pasosInput, setPasosInput] = useState("");
@@ -107,7 +114,7 @@ export default function AlarmasPage() {
     setPrefsSonido(next);
     guardarPreferenciasSonido(next);
     reproducirSonidoAlarma(valor);
-    setMensaje("Preferencia de sonido actualizada y guardada localmente.");
+    setMensaje("Preferencia de sonido actualizada.");
   };
 
   const actualizarSonidoAlarmaIndividual = (
@@ -124,7 +131,11 @@ export default function AlarmasPage() {
     setPrefsSonido(next);
     guardarPreferenciasSonido(next);
     reproducirSonidoAlarma(valor);
+    setMensaje("Tono de alarma actualizado.");
   };
+
+  const nombreTono = (id: TipoSonidoAlarma) =>
+    CATALOGO_SONIDOS_ALARMA.find((s) => s.id === id)?.nombre ?? "Campana Suave";
 
   const alarmaValida =
     etiqueta.trim().length >= 2 &&
@@ -234,19 +245,30 @@ export default function AlarmasPage() {
           </h1>
           <p className="text-sm text-zinc-400">
             Ejecucion 100% local mediante Service Worker, Web Notifications y
-            multiples tonos en navegador (sin APIs externas).
+            sonido en navegador (sin APIs externas).
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() =>
-            dispararAlarmaPrueba(undefined, prefsSonido.predeterminado)
-          }
-          className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-zinc-950 hover:bg-emerald-400"
-        >
-          <BellRing className="h-4 w-4" />
-          Probar alarma y sonido
-        </button>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setModalSonido({ tipo: "global" })}
+            className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
+          >
+            <Music className="h-4 w-4 text-emerald-400" />
+            Cambiar tonos ({nombreTono(prefsSonido.predeterminado)})
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              dispararAlarmaPrueba(undefined, prefsSonido.predeterminado)
+            }
+            className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-zinc-950 hover:bg-emerald-400"
+          >
+            <BellRing className="h-4 w-4" />
+            Probar alarma
+          </button>
+        </div>
       </div>
 
       {mensaje && (
@@ -259,109 +281,6 @@ export default function AlarmasPage() {
           {errorMsg}
         </p>
       )}
-
-      {/* Selector de Tonos y Sonidos de Alarma */}
-      <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-        <div className="flex items-center gap-2 text-emerald-400">
-          <Music className="h-5 w-5" />
-          <h2 className="text-base font-bold text-zinc-50">
-            Biblioteca de Sonidos de Alarma y Entrenamiento
-          </h2>
-        </div>
-        <p className="mt-1 text-xs text-zinc-400">
-          Escucha cada tono y elige cual usar por defecto para tus pausas
-          activas y para el fin de descanso entre series.
-        </p>
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">
-              Sonido predeterminado para pausas activas / PC
-            </label>
-            <div className="flex gap-2">
-              <select
-                value={prefsSonido.predeterminado}
-                onChange={(e) =>
-                  actualizarSonidoGlobal(
-                    "predeterminado",
-                    e.target.value as TipoSonidoAlarma,
-                  )
-                }
-                className="min-h-[44px] flex-1 rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-sm text-zinc-100"
-              >
-                {CATALOGO_SONIDOS_ALARMA.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.nombre}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={() =>
-                  reproducirSonidoAlarma(prefsSonido.predeterminado)
-                }
-                className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-xs font-semibold text-emerald-300 hover:bg-zinc-800"
-              >
-                <Play className="h-3.5 w-3.5" />
-                Escuchar
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">
-              Sonido de fin de descanso en /entrenar
-            </label>
-            <div className="flex gap-2">
-              <select
-                value={prefsSonido.descanso_entrenamiento}
-                onChange={(e) =>
-                  actualizarSonidoGlobal(
-                    "descanso_entrenamiento",
-                    e.target.value as TipoSonidoAlarma,
-                  )
-                }
-                className="min-h-[44px] flex-1 rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-sm text-zinc-100"
-              >
-                {CATALOGO_SONIDOS_ALARMA.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.nombre}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={() =>
-                  reproducirSonidoAlarma(prefsSonido.descanso_entrenamiento)
-                }
-                className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-xs font-semibold text-sky-300 hover:bg-zinc-800"
-              >
-                <Play className="h-3.5 w-3.5" />
-                Escuchar
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-4 grid gap-2 sm:grid-cols-3">
-          {CATALOGO_SONIDOS_ALARMA.map((tono) => (
-            <button
-              key={tono.id}
-              type="button"
-              onClick={() => reproducirSonidoAlarma(tono.id)}
-              className="flex min-h-[52px] items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-950/70 px-3 py-2 text-left transition hover:border-emerald-500/40"
-            >
-              <div>
-                <p className="text-xs font-semibold text-zinc-100">
-                  {tono.nombre}
-                </p>
-                <p className="text-[11px] text-zinc-400">{tono.descripcion}</p>
-              </div>
-              <Play className="h-4 w-4 shrink-0 text-emerald-400" />
-            </button>
-          ))}
-        </div>
-      </section>
 
       {/* Permisos PWA + Temporizador ciclico de escritorio */}
       <section className="grid gap-4 lg:grid-cols-2">
@@ -548,7 +467,7 @@ export default function AlarmasPage() {
         </div>
       </form>
 
-      {/* Listado de alarmas con selector de tono por alarma */}
+      {/* Listado de alarmas con boton modal para cambiar tono */}
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-zinc-100">
           Tus alarmas configuradas ({alarmas.length})
@@ -579,7 +498,7 @@ export default function AlarmasPage() {
                       <p className="truncate text-sm text-zinc-300">
                         {a.etiqueta}
                       </p>
-                      <div className="mt-1.5 flex gap-1">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1">
                         {DIAS_ETIQUETAS.map((d) => (
                           <span
                             key={d.id}
@@ -639,31 +558,23 @@ export default function AlarmasPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 border-t border-zinc-800 pt-2.5">
-                    <Music className="h-3.5 w-3.5 text-zinc-500" />
-                    <select
-                      value={tonoAlarma}
-                      onChange={(e) =>
-                        actualizarSonidoAlarmaIndividual(
-                          a.id,
-                          e.target.value as TipoSonidoAlarma,
-                        )
-                      }
-                      aria-label={`Tono para ${a.etiqueta}`}
-                      className="min-h-[36px] flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 text-xs text-zinc-200"
-                    >
-                      {CATALOGO_SONIDOS_ALARMA.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.nombre}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="flex items-center justify-between border-t border-zinc-800 pt-2.5 text-xs">
+                    <span className="flex items-center gap-1.5 text-zinc-400">
+                      <Music className="h-3.5 w-3.5 text-emerald-400" />
+                      Tono: <strong className="text-zinc-200">{nombreTono(tonoAlarma)}</strong>
+                    </span>
                     <button
                       type="button"
-                      onClick={() => reproducirSonidoAlarma(tonoAlarma)}
-                      className="min-h-[36px] rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 text-xs text-emerald-400 hover:bg-zinc-800"
+                      onClick={() =>
+                        setModalSonido({
+                          tipo: "alarma",
+                          id: a.id,
+                          etiqueta: a.etiqueta,
+                        })
+                      }
+                      className="min-h-[34px] rounded-lg border border-zinc-700 bg-zinc-950 px-3 font-medium text-emerald-300 hover:bg-zinc-800"
                     >
-                      Probar
+                      Cambiar tono
                     </button>
                   </div>
                 </div>
@@ -672,6 +583,150 @@ export default function AlarmasPage() {
           </div>
         )}
       </section>
+
+      {/* Modal bajo demanda: Biblioteca de Sonidos de Alarma y Entrenamiento */}
+      {modalSonido && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Biblioteca de sonidos de alarma"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+        >
+          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-zinc-700 bg-zinc-900 p-5 shadow-2xl">
+            <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-3">
+              <div className="flex items-center gap-2 text-emerald-400">
+                <Music className="h-5 w-5" />
+                <div>
+                  <h2 className="text-base font-bold text-zinc-50">
+                    Biblioteca de Sonidos
+                  </h2>
+                  <p className="text-xs text-zinc-400">
+                    {modalSonido.tipo === "alarma"
+                      ? `Elige el tono para: ${modalSonido.etiqueta}`
+                      : "Configura tus tonos predeterminados para pausas y descanso"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalSonido(null)}
+                className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                aria-label="Cerrar selector de sonidos"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {modalSonido.tipo === "global" && (
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">
+                    Pausas activas / Temporizador PC
+                  </label>
+                  <select
+                    value={prefsSonido.predeterminado}
+                    onChange={(e) =>
+                      actualizarSonidoGlobal(
+                        "predeterminado",
+                        e.target.value as TipoSonidoAlarma,
+                      )
+                    }
+                    className="min-h-[44px] w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-sm text-zinc-100"
+                  >
+                    {CATALOGO_SONIDOS_ALARMA.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">
+                    Fin de descanso en /entrenar
+                  </label>
+                  <select
+                    value={prefsSonido.descanso_entrenamiento}
+                    onChange={(e) =>
+                      actualizarSonidoGlobal(
+                        "descanso_entrenamiento",
+                        e.target.value as TipoSonidoAlarma,
+                      )
+                    }
+                    className="min-h-[44px] w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-sm text-zinc-100"
+                  >
+                    {CATALOGO_SONIDOS_ALARMA.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+
+            <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+              {CATALOGO_SONIDOS_ALARMA.map((tono) => {
+                const seleccionado =
+                  modalSonido.tipo === "alarma"
+                    ? (prefsSonido.por_alarma[modalSonido.id] ??
+                        prefsSonido.predeterminado) === tono.id
+                    : prefsSonido.predeterminado === tono.id;
+
+                return (
+                  <div
+                    key={tono.id}
+                    className={`flex items-center justify-between gap-2 rounded-xl border p-3 ${
+                      seleccionado
+                        ? "border-emerald-500 bg-emerald-500/15"
+                        : "border-zinc-800 bg-zinc-950/70"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (modalSonido.tipo === "alarma") {
+                          actualizarSonidoAlarmaIndividual(
+                            modalSonido.id,
+                            tono.id,
+                          );
+                        } else {
+                          actualizarSonidoGlobal("predeterminado", tono.id);
+                        }
+                      }}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <p className="text-xs font-bold text-zinc-100">
+                        {tono.nombre}
+                      </p>
+                      <p className="text-[11px] text-zinc-400">
+                        {tono.descripcion}
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => reproducirSonidoAlarma(tono.id)}
+                      className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 text-emerald-400 hover:bg-zinc-800"
+                      aria-label={`Escuchar ${tono.nombre}`}
+                    >
+                      <Play className="h-4 w-4" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setModalSonido(null)}
+                className="min-h-[44px] rounded-xl bg-emerald-500 px-6 text-sm font-semibold text-zinc-950 hover:bg-emerald-400"
+              >
+                Listo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Dumbbell,
+  Flame,
   Play,
   ShieldAlert,
   SkipForward,
@@ -19,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { CalculadoraDiscosWidget } from "@/components/CalculadoraDiscosWidget";
+import type { PasoCalentamiento } from "@/lib/domain/calentamiento";
 import {
   obtenerPreferenciasSonido,
   reproducirSonidoAlarma,
@@ -49,10 +51,16 @@ export interface EjercicioGuiadoItem {
   } | null;
 }
 
-type FaseGuiada = "preparados" | "ejercicio" | "descanso" | "completado";
+type FaseGuiada =
+  | "calentamiento"
+  | "preparados"
+  | "ejercicio"
+  | "descanso"
+  | "completado";
 
 interface Props {
   tituloRutina: string;
+  calentamiento: PasoCalentamiento[];
   ejercicios: EjercicioGuiadoItem[];
   descansoPreset: 45 | 60 | 90;
   inputsEjercicio: Record<string, { peso: number; reps: number; rpe: number }>;
@@ -124,6 +132,7 @@ function AnilloTemporizador({
 
 export function EntrenamientoGuiadoPlayer({
   tituloRutina,
+  calentamiento,
   ejercicios,
   descansoPreset,
   inputsEjercicio,
@@ -136,15 +145,23 @@ export function EntrenamientoGuiadoPlayer({
   onSalirALista,
   onInventarioGuardado,
 }: Props) {
+  const tieneCalentamiento = calentamiento.length > 0;
+  const [indiceCalentamiento, setIndiceCalentamiento] = useState(0);
   const [indiceEjercicio, setIndiceEjercicio] = useState(0);
-  const [fase, setFase] = useState<FaseGuiada>("preparados");
-  const [segundosTimer, setSegundosTimer] = useState(SEGUNDOS_PREPARADOS);
-  const [totalesTimer, setTotalesTimer] = useState(SEGUNDOS_PREPARADOS);
+  const [fase, setFase] = useState<FaseGuiada>(
+    tieneCalentamiento ? "calentamiento" : "preparados",
+  );
+  const duracionInicial = tieneCalentamiento
+    ? calentamiento[0].duracion_segundos
+    : SEGUNDOS_PREPARADOS;
+  const [segundosTimer, setSegundosTimer] = useState(duracionInicial);
+  const [totalesTimer, setTotalesTimer] = useState(duracionInicial);
   const [sonidoActivo, setSonidoActivo] = useState(true);
   const [mostrarTecnica, setMostrarTecnica] = useState(true);
   const [mostrarDiscosModal, setMostrarDiscosModal] = useState(false);
   const [registrando, setRegistrando] = useState(false);
 
+  const pasoCalentamientoActual = calentamiento[indiceCalentamiento] ?? null;
   const ejercicioActual = ejercicios[indiceEjercicio] ?? null;
   const siguienteEjercicio = ejercicios[indiceEjercicio + 1] ?? null;
 
@@ -155,9 +172,15 @@ export function EntrenamientoGuiadoPlayer({
     ? Math.min(seriesCompletadasActual + 1, ejercicioActual.series_objetivo)
     : 1;
 
-  // Cuenta regresiva automatica para fases "preparados" y "descanso"
+  // Cuenta regresiva automatica para fases "calentamiento", "preparados" y "descanso"
   useEffect(() => {
-    if (fase !== "preparados" && fase !== "descanso") return;
+    if (
+      fase !== "calentamiento" &&
+      fase !== "preparados" &&
+      fase !== "descanso"
+    ) {
+      return;
+    }
 
     const timer = setInterval(() => {
       setSegundosTimer((prev) => {
@@ -169,6 +192,20 @@ export function EntrenamientoGuiadoPlayer({
           if (typeof navigator !== "undefined" && "vibrate" in navigator) {
             navigator.vibrate([180, 90, 180]);
           }
+
+          if (fase === "calentamiento") {
+            const nextCal = indiceCalentamiento + 1;
+            if (nextCal < calentamiento.length) {
+              setIndiceCalentamiento(nextCal);
+              const nextDur = calentamiento[nextCal].duracion_segundos;
+              setTotalesTimer(nextDur);
+              return nextDur;
+            }
+            setFase("preparados");
+            setTotalesTimer(SEGUNDOS_PREPARADOS);
+            return SEGUNDOS_PREPARADOS;
+          }
+
           setFase("ejercicio");
           return 0;
         }
@@ -177,7 +214,7 @@ export function EntrenamientoGuiadoPlayer({
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [fase, sonidoActivo]);
+  }, [calentamiento, fase, indiceCalentamiento, sonidoActivo]);
 
   const resumenFinal = useMemo(() => {
     let totalSeries = 0;
@@ -282,10 +319,16 @@ export function EntrenamientoGuiadoPlayer({
           <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
             {tituloRutina}
           </p>
-          {fase !== "completado" && (
-            <p className="text-xs text-zinc-400">
-              Ejercicio {indiceEjercicio + 1} de {ejercicios.length}
+          {fase === "calentamiento" ? (
+            <p className="text-xs text-amber-300">
+              Calentamiento {indiceCalentamiento + 1} de {calentamiento.length}
             </p>
+          ) : (
+            fase !== "completado" && (
+              <p className="text-xs text-zinc-400">
+                Ejercicio {indiceEjercicio + 1} de {ejercicios.length}
+              </p>
+            )
           )}
         </div>
 
@@ -320,6 +363,67 @@ export function EntrenamientoGuiadoPlayer({
           style={{ width: `${porcentajeGlobal}%` }}
         />
       </div>
+
+      {/* FASE 0: CALENTAMIENTO ARTICULAR Y ACTIVACION (PRE-ENTRENAMIENTO) */}
+      {fase === "calentamiento" && pasoCalentamientoActual && (
+        <div className="flex flex-col items-center space-y-5 py-4 text-center">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-300">
+              <Flame className="h-3.5 w-3.5" />
+              Calentamiento seguro · {pasoCalentamientoActual.zona}
+            </span>
+            <h2 className="mt-2 text-2xl font-bold text-zinc-50">
+              {pasoCalentamientoActual.orden}. {pasoCalentamientoActual.titulo}
+            </h2>
+          </div>
+
+          <p className="max-w-md rounded-2xl border border-zinc-800 bg-zinc-950/80 p-4 text-sm leading-relaxed text-zinc-300">
+            {pasoCalentamientoActual.instruccion}
+          </p>
+
+          <AnilloTemporizador
+            segundosRestantes={segundosTimer}
+            segundosTotales={totalesTimer}
+            colorStroke="#f59e0b"
+          />
+
+          <div className="flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                const nextCal = indiceCalentamiento + 1;
+                if (nextCal < calentamiento.length) {
+                  setIndiceCalentamiento(nextCal);
+                  const d = calentamiento[nextCal].duracion_segundos;
+                  setTotalesTimer(d);
+                  setSegundosTimer(d);
+                } else {
+                  setTotalesTimer(SEGUNDOS_PREPARADOS);
+                  setSegundosTimer(SEGUNDOS_PREPARADOS);
+                  setFase("preparados");
+                }
+              }}
+              className="flex min-h-[46px] items-center gap-2 rounded-xl bg-amber-400 px-6 text-sm font-bold text-zinc-950 hover:bg-amber-300"
+            >
+              <SkipForward className="h-4 w-4" />
+              {indiceCalentamiento + 1 < calentamiento.length
+                ? "Siguiente calentamiento"
+                : "Pasar al Ejercicio 1"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTotalesTimer(SEGUNDOS_PREPARADOS);
+                setSegundosTimer(SEGUNDOS_PREPARADOS);
+                setFase("preparados");
+              }}
+              className="min-h-[46px] rounded-xl border border-zinc-700 bg-zinc-950 px-5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800"
+            >
+              Saltar calentamiento
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* FASE 1: PREPARADOS (cuenta regresiva circular antes de empezar) */}
       {fase === "preparados" && ejercicioActual && (

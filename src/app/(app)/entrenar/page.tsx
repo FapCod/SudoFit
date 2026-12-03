@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import {
   CheckCircle2,
   Dumbbell,
+  Flame,
   HeartPulse,
   Play,
   RefreshCw,
@@ -18,6 +19,7 @@ import {
   type EjercicioGuiadoItem,
 } from "@/components/EntrenamientoGuiadoPlayer";
 import { usePwaRuntime } from "@/components/PwaRuntimeProvider";
+import { generarCalentamientoParaRutina } from "@/lib/domain/calentamiento";
 import {
   obtenerPreferenciasSonido,
   reproducirSonidoAlarma,
@@ -123,6 +125,13 @@ export default function EntrenarPage() {
   }, [descansoRestante, modoGuiado]);
 
   const rutinaActual = rutinas[diaActivoIdx] ?? null;
+  const calentamientoDia = useMemo(() => {
+    if (!rutinaActual || rutinaActual.es_descanso_activo) return [];
+    const grupos = rutinaActual.ejercicios
+      .map((e) => e.catalogo?.grupo_muscular || "")
+      .filter(Boolean);
+    return generarCalentamientoParaRutina(grupos);
+  }, [rutinaActual]);
 
   const iniciarSesion = async () => {
     if (!rutinaActual) return;
@@ -252,6 +261,7 @@ export default function EntrenarPage() {
     return (
       <EntrenamientoGuiadoPlayer
         tituloRutina={rutinaActual.titulo}
+        calentamiento={calentamientoDia}
         ejercicios={rutinaActual.ejercicios}
         descansoPreset={descansoPreset}
         inputsEjercicio={inputsEjercicio}
@@ -398,6 +408,33 @@ export default function EntrenarPage() {
               </div>
             )}
           </div>
+
+          {!rutinaActual.es_descanso_activo && calentamientoDia.length > 0 && (
+            <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
+              <div className="flex items-center gap-2 text-amber-300">
+                <Flame className="h-4 w-4" />
+                <h3 className="text-sm font-bold">
+                  Calentamiento preventivo incluido al iniciar (
+                  {calentamientoDia.length} pasos · ~3 min)
+                </h3>
+              </div>
+              <div className="mt-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {calentamientoDia.map((paso) => (
+                  <div
+                    key={paso.id}
+                    className="rounded-xl border border-amber-500/20 bg-zinc-950/70 p-2.5 text-xs"
+                  >
+                    <p className="font-semibold text-zinc-100">
+                      {paso.orden}. {paso.titulo}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-amber-200/80">
+                      {paso.duracion_segundos}s · {paso.zona}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="grid gap-4 lg:grid-cols-2">
             {rutinaActual.ejercicios.map((ej) => {

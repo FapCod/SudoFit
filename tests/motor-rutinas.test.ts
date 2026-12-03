@@ -4,6 +4,7 @@ import {
   generarPlanSemanalAdaptativo,
   type EjercicioCatalogoMin,
 } from "@/lib/domain/motor-rutinas";
+import { generarCalentamientoParaRutina } from "@/lib/domain/calentamiento";
 
 const MOCK_CATALOGO: EjercicioCatalogoMin[] = [
   {
@@ -132,5 +133,17 @@ describe("motor-rutinas (RF-02)", () => {
 
     expect(evalOk.listo_para_progresar).toBe(true);
     expect(evalOk.peso_proximo_sugerido_kg).toBe(15.25);
+  });
+
+  it("genera calentamiento articular adaptado a tren superior e inferior", () => {
+    const pasos = generarCalentamientoParaRutina([
+      "pecho",
+      "espalda",
+      "piernas",
+    ]);
+    expect(pasos.length).toBe(4);
+    expect(pasos[0].titulo).toContain("Cervical");
+    expect(pasos.some((p) => p.titulo.includes("Hombro"))).toBe(true);
+    expect(pasos.some((p) => p.titulo.includes("Cadera"))).toBe(true);
   });
 });
