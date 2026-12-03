@@ -1,27 +1,124 @@
+import Link from "next/link";
+import {
+  Activity,
+  Bell,
+  Dumbbell,
+  Droplets,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
+
+const FEATURES = [
+  {
+    icon: Dumbbell,
+    title: "Entrenamiento Adaptativo en Casa",
+    desc: "Se adapta desde cero equipo o una silla hasta barra de dominadas, mancuernas regulables y barras con sustitucion biomecanica automatica.",
+  },
+  {
+    icon: Sparkles,
+    title: "Calculadora Dinamica de Discos",
+    desc: "Configura tus discos una sola vez y calcula al instante la carga exacta por lado para mancuerna o barra armada.",
+  },
+  {
+    icon: Droplets,
+    title: "Saciedad e Hidratacion Flexible",
+    desc: "Control de ansiedad frente a la PC, indice de saciedad 1-5, plantillas en 1 clic e hidratacion por vasos (250 ml) o botellas (2.5L / 3L).",
+  },
+  {
+    icon: Activity,
+    title: "TDEE Adaptativo cada 14 Dias",
+    desc: "Evalua promedios moviles semanales y adherencia para proponer ajustes de -100 kcal o +1,500 pasos con 1 clic.",
+  },
+  {
+    icon: Bell,
+    title: "Alarmas Internas PWA",
+    desc: "Recordatorios de pausas activas programables dentro de la app con Service Worker, Web Notifications y tono en navegador.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Progreso Privado y Seguro",
+    desc: "Row Level Security en Supabase, URLs firmadas temporales para tus fotos y difuminador local de rostro antes de subir.",
+  },
+];
+
 export default function HomePage() {
   return (
-    <main className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-      <div className="max-w-xl space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-8">
-        <span className="inline-block rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-400">
-          Fase 1 · Backend y Seguridad Activos
-        </span>
-        <h1 className="text-3xl font-bold tracking-tight text-zinc-50">
-          SudoFit PWA
-        </h1>
-        <p className="text-sm leading-relaxed text-zinc-400">
-          Arquitectura backend, esquemas SQL/RLS, motor adaptativo de rutinas,
-          calculadora de discos, evaluador TDEE, cache IndexedDB y endpoints
-          protegidos listos para la fase de interfaz de usuario.
-        </p>
-        <div className="pt-2">
-          <a
-            href="/api/health"
-            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-emerald-500 px-5 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400"
-          >
-            Verificar estado del backend (/api/health)
-          </a>
+    <div className="flex flex-1 flex-col bg-zinc-950 text-zinc-100">
+      <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-5">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500 font-bold text-zinc-950">
+            SF
+          </div>
+          <span className="text-lg font-bold tracking-tight">SudoFit</span>
         </div>
-      </div>
-    </main>
+        <div className="flex items-center gap-3">
+          <Link
+            href="/login"
+            className="flex min-h-[44px] items-center rounded-xl border border-zinc-800 px-4 text-sm font-medium text-zinc-200 transition hover:bg-zinc-900"
+          >
+            Iniciar sesion
+          </Link>
+          <Link
+            href="/registro"
+            className="flex min-h-[44px] items-center rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400"
+          >
+            Crear cuenta
+          </Link>
+        </div>
+      </header>
+
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-6 py-10">
+        <div className="max-w-3xl space-y-5">
+          <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1 text-xs font-medium text-emerald-400">
+            PWA Mobile-First · Dark Mode · Offline-Ready
+          </span>
+          <h1 className="text-4xl font-bold tracking-tight text-zinc-50 sm:text-5xl">
+            Combate el sedentarismo remoto y guia tu recomposicion corporal
+            desde casa.
+          </h1>
+          <p className="text-base leading-relaxed text-zinc-400 sm:text-lg">
+            Planificacion calorica y proteica automatica, rutinas inteligentes
+            para el equipo que realmente tienes, calculadora de discos y pausas
+            activas sin depender de aplicaciones externas.
+          </p>
+          <div className="flex flex-col gap-3 pt-2 sm:flex-row">
+            <Link
+              href="/registro"
+              className="flex min-h-[48px] items-center justify-center rounded-xl bg-emerald-500 px-6 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400"
+            >
+              Comenzar evaluacion inicial
+            </Link>
+            <Link
+              href="/dashboard"
+              className="flex min-h-[48px] items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 px-6 text-sm font-medium text-zinc-200 transition hover:bg-zinc-800"
+            >
+              Ir a mi panel
+            </Link>
+          </div>
+        </div>
+
+        <section className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {FEATURES.map((feat) => {
+            const Icon = feat.icon;
+            return (
+              <article
+                key={feat.title}
+                className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-5"
+              >
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+                  <Icon className="h-5 w-5" />
+                </div>
+                <h2 className="mt-4 text-base font-semibold text-zinc-100">
+                  {feat.title}
+                </h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-zinc-400">
+                  {feat.desc}
+                </p>
+              </article>
+            );
+          })}
+        </section>
+      </main>
+    </div>
   );
 }

@@ -6,7 +6,9 @@ import {
   redactSensitiveText,
 } from "@/lib/security/logger";
 import {
+  actualizarActividadDiariaSchema,
   onboardingSchema,
+  registrarComidaSchema,
   registrarHidratacionSchema,
   solicitarSubidaFotoSchema,
 } from "@/lib/schemas/sudofit";
@@ -79,6 +81,18 @@ describe("Seguridad, Sanitizacion, Esquemas Zod y SQL RLS", () => {
       tipo_recipiente: "personalizado",
     });
     expect(personalizadoSinMl.success).toBe(false);
+
+    const comidaCero = registrarComidaSchema.safeParse({
+      nombre_plato: "Ensalada",
+      calorias: 0,
+      proteina_gramos: 0,
+    });
+    expect(comidaCero.success).toBe(false);
+
+    const pasosCero = actualizarActividadDiariaSchema.safeParse({
+      pasos_diarios: 0,
+    });
+    expect(pasosCero.success).toBe(false);
   });
 
   it("verifica ausencia de console.* y prefijos NEXT_PUBLIC_ en secretos dentro de src/", () => {

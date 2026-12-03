@@ -121,7 +121,7 @@ export const registrarComidaSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
   nombre_plato: z.string().trim().min(2).max(120),
-  calorias: z.number().int().min(0).max(5000),
+  calorias: z.number().int().min(1, "Las calorias deben ser mayores a 0").max(5000),
   proteina_gramos: z.number().int().min(0).max(300),
   indice_saciedad: z.number().int().min(1).max(5).default(4),
   agua_previa_tomada: z.boolean().default(false),
@@ -155,7 +155,7 @@ export const actualizarActividadDiariaSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
   incremento_pausas_activas: z.number().int().min(0).max(20).optional(),
-  pasos_diarios: z.number().int().min(0).max(100000).optional(),
+  pasos_diarios: z.number().int().min(1, "Ingresa al menos 1 paso").max(100000).optional(),
   checklist_saciedad_completado: z.boolean().optional(),
 });
 
