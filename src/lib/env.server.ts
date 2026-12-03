@@ -35,3 +35,22 @@ export function getServerEnv(): ServerEnv {
 export function isProductionEnvironment(): boolean {
   return process.env.NODE_ENV === "production";
 }
+
+export function getFeedbackMailerEnv(): {
+  resendApiKey: string | null;
+  resendFromEmail: string;
+  feedbackEmail: string;
+} {
+  const resendApiKey = process.env.RESEND_API_KEY?.trim() || null;
+  const resendFromEmail =
+    process.env.RESEND_FROM_EMAIL?.trim() ||
+    "SudoFit Feedback <onboarding@resend.dev>";
+  const feedbackEmail =
+    process.env.SUDOFIT_FEEDBACK_EMAIL?.trim() || "frankpininwork@gmail.com";
+
+  return {
+    resendApiKey,
+    resendFromEmail,
+    feedbackEmail,
+  };
+}

@@ -45,19 +45,43 @@ export async function POST(request: Request) {
       assertOwnership(s.usuario_id, user.id);
     }
 
-    const { data: insertadas, error: insertErr } = await supabase
+    const rowsBase = listaSeries.map((item) => ({
+      sesion_id: item.sesion_id,
+      ejercicio_id: item.ejercicio_id,
+      numero_serie: item.numero_serie,
+      peso_usado_kg: item.peso_usado_kg,
+      repeticiones_completadas: item.repeticiones_completadas,
+      esfuerzo_percibido: item.esfuerzo_percibido ?? null,
+    }));
+
+    const rowsExtendidas = listaSeries.map((item, idx) => ({
+      ...rowsBase[idx],
+      ...(item.rir_restante !== undefined
+        ? { rir_restante: item.rir_restante }
+        : {}),
+      ...(item.conexion_muscular !== undefined
+        ? { conexion_muscular: item.conexion_muscular }
+        : {}),
+    }));
+
+    let { data: insertadas, error: insertErr } = await supabase
       .from("registro_series")
-      .insert(
-        listaSeries.map((item) => ({
-          sesion_id: item.sesion_id,
-          ejercicio_id: item.ejercicio_id,
-          numero_serie: item.numero_serie,
-          peso_usado_kg: item.peso_usado_kg,
-          repeticiones_completadas: item.repeticiones_completadas,
-          esfuerzo_percibido: item.esfuerzo_percibido ?? null,
-        })),
-      )
+      .insert(rowsExtendidas)
       .select("*");
+
+    if (
+      insertErr &&
+      (insertErr.code === "PGRST204" ||
+        insertErr.code === "42703" ||
+        insertErr.message?.includes("schema cache"))
+    ) {
+      const retry = await supabase
+        .from("registro_series")
+        .insert(rowsBase)
+        .select("*");
+      insertadas = retry.data;
+      insertErr = retry.error;
+    }
 
     if (insertErr || !insertadas) {
       safeServerLogger.error("registro_series_insert_error", {

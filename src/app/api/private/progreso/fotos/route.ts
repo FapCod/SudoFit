@@ -7,6 +7,7 @@ import {
 import { handleApiError, parseJsonBody } from "@/lib/api/http";
 import {
   confirmarFotoSubidaSchema,
+  eliminarFotoORegistroSchema,
   solicitarSubidaFotoSchema,
 } from "@/lib/schemas/sudofit";
 import { safeServerLogger } from "@/lib/security/logger";
@@ -160,6 +161,148 @@ export async function PATCH(request: Request) {
       ok: true,
       metrica: actualizada,
       signed_read_url: signedRead?.signedUrl ?? null,
+    });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const { user, supabase } = await requireAuthenticatedContext();
+    const input = await parseJsonBody(request, eliminarFotoORegistroSchema);
+
+    const { data: metrica, error: fetchErr } = await supabase
+      .from("metricas_corporales")
+      .select(
+        "id, usuario_id, ruta_foto_frente, ruta_foto_perfil, ruta_foto_espalda",
+      )
+      .eq("id", input.metrica_id)
+      .single();
+
+    if (fetchErr || !metrica) {
+      return NextResponse.json(
+        {
+          ok: false,
+          codigo: "NO_ENCONTRADO",
+          error: "Registro corporal no encontrado.",
+        },
+        { status: 404 },
+      );
+    }
+
+    assertOwnership(metrica.usuario_id, user.id);
+
+    if (input.eliminar_registro) {
+      const rutasAEliminar = [
+        metrica.ruta_foto_frente,
+        metrica.ruta_foto_perfil,
+        metrica.ruta_foto_espalda,
+      ].filter((r): r is string => Boolean(r));
+
+      if (rutasAEliminar.length > 0) {
+        const { error: storageErr } = await supabase.storage
+          .from(BUCKET_FOTOS)
+          .remove(rutasAEliminar);
+        if (storageErr) {
+          safeServerLogger.error("foto_storage_delete_registro_error", {
+            message: storageErr.message,
+          });
+          return NextResponse.json(
+            {
+              ok: false,
+              codigo: "STORAGE_ERROR",
+              error: "No se pudieron eliminar las fotos del almacenamiento.",
+            },
+            { status: 500 },
+          );
+        }
+      }
+
+      const { error: delErr } = await supabase
+        .from("metricas_corporales")
+        .delete()
+        .eq("id", input.metrica_id)
+        .eq("usuario_id", user.id);
+
+      if (delErr) {
+        safeServerLogger.error("metrica_delete_error", { code: delErr.code });
+        return NextResponse.json(
+          {
+            ok: false,
+            codigo: "DB_ERROR",
+            error: "No se pudo eliminar el registro biometrico.",
+          },
+          { status: 500 },
+        );
+      }
+
+      return NextResponse.json({
+        ok: true,
+        eliminado: "registro",
+        metrica_id: input.metrica_id,
+      });
+    }
+
+    const vista = input.vista!;
+    const rutaActual =
+      vista === "frente"
+        ? metrica.ruta_foto_frente
+        : vista === "perfil"
+          ? metrica.ruta_foto_perfil
+          : metrica.ruta_foto_espalda;
+
+    if (rutaActual) {
+      const { error: storageErr } = await supabase.storage
+        .from(BUCKET_FOTOS)
+        .remove([rutaActual]);
+      if (storageErr) {
+        safeServerLogger.error("foto_storage_delete_error", {
+          message: storageErr.message,
+        });
+        return NextResponse.json(
+          {
+            ok: false,
+            codigo: "STORAGE_ERROR",
+            error: "No se pudo eliminar la imagen del almacenamiento privado.",
+          },
+          { status: 500 },
+        );
+      }
+    }
+
+    const limpiezaPayload =
+      vista === "frente"
+        ? { ruta_foto_frente: null }
+        : vista === "perfil"
+          ? { ruta_foto_perfil: null }
+          : { ruta_foto_espalda: null };
+
+    const { data: actualizada, error: updErr } = await supabase
+      .from("metricas_corporales")
+      .update(limpiezaPayload)
+      .eq("id", input.metrica_id)
+      .eq("usuario_id", user.id)
+      .select("*")
+      .single();
+
+    if (updErr || !actualizada) {
+      safeServerLogger.error("foto_clear_column_error", { code: updErr?.code });
+      return NextResponse.json(
+        {
+          ok: false,
+          codigo: "DB_ERROR",
+          error: "No se pudo desvincular la foto del registro.",
+        },
+        { status: 500 },
+      );
+    }
+
+    return NextResponse.json({
+      ok: true,
+      eliminado: "foto",
+      vista,
+      metrica: actualizada,
     });
   } catch (error) {
     return handleApiError(error);

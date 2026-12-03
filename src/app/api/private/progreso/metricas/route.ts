@@ -104,7 +104,7 @@ export async function GET() {
       tendencia_7_dias: tendencia,
       comparativa_fotos: {
         dia_1: conFotos[0] ?? null,
-        actual: conFotos.length > 0 ? conFotos[conFotos.length - 1] : null,
+        actual: conFotos.length > 1 ? conFotos[conFotos.length - 1] : null,
       },
       aviso_seguridad_fotos: AVISO_SEGURIDAD_FOTOS,
     });

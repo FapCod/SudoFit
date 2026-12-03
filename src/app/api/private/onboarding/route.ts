@@ -7,14 +7,25 @@ import {
 } from "@/lib/api/http";
 import { onboardingSchema } from "@/lib/schemas/sudofit";
 import { calcularPlanMetabolico } from "@/lib/domain/calculadoras-metabolicas";
-import { generarPlanSemanalAdaptativo } from "@/lib/domain/motor-rutinas";
 import { ALARMAS_PREDETERMINADAS } from "@/lib/domain/catalogos-estaticos";
+import {
+  esErrorColumnaFaltante,
+  generarYGuardarRutinasUsuario,
+} from "@/lib/supabase/rutinas-server";
 import { safeServerLogger } from "@/lib/security/logger";
 
 export async function POST(request: Request) {
   try {
     const { user, supabase } = await requireAuthenticatedContext();
     const input = await parseJsonBody(request, onboardingSchema);
+
+    const diasPreferidos =
+      input.dias_semana_preferidos && input.dias_semana_preferidos.length > 0
+        ? [...new Set(input.dias_semana_preferidos)].sort((a, b) => a - b)
+        : Array.from(
+            { length: input.dias_entrenamiento_semana },
+            (_, idx) => idx + 1,
+          );
 
     const plan = calcularPlanMetabolico({
       edad: input.edad,
@@ -24,6 +35,8 @@ export async function POST(request: Request) {
       peso_objetivo_kg: input.peso_objetivo_kg,
       nivel_experiencia: input.nivel_experiencia,
       dias_entrenamiento_semana: input.dias_entrenamiento_semana,
+      actividad_diaria: input.actividad_diaria,
+      ritmo_objetivo: input.ritmo_objetivo,
     });
 
     const inventarioDefault = input.inventario_discos ?? {
@@ -38,34 +51,63 @@ export async function POST(request: Request) {
       ],
     };
 
-    const { data: perfil, error: perfilError } = await supabase
+    const payloadBase = {
+      id: user.id,
+      nombre_completo: input.nombre_completo,
+      edad: input.edad,
+      sexo: input.sexo,
+      estatura_cm: input.estatura_cm,
+      peso_inicial_kg: input.peso_actual_kg,
+      peso_actual_kg: input.peso_actual_kg,
+      peso_objetivo_kg: input.peso_objetivo_kg,
+      nivel_experiencia: input.nivel_experiencia,
+      dias_entrenamiento_semana: input.dias_entrenamiento_semana,
+      equipamiento_disponible: input.equipamiento_disponible,
+      equipo_personalizado: input.equipo_personalizado ?? null,
+      inventario_discos: inventarioDefault,
+      meta_calorias_diarias: plan.meta_calorias_diarias,
+      meta_proteina_gramos: plan.meta_proteina_gramos,
+      meta_agua_ml: plan.meta_agua_ml,
+      meta_pasos_diarios: plan.meta_pasos_diarios,
+      zona_horaria: input.zona_horaria,
+      onboarding_completado: true,
+    };
+
+    const payloadExtendido = {
+      ...payloadBase,
+      unidad_peso: input.unidad_peso,
+      unidad_cargas_gym: input.unidad_cargas_gym,
+      objetivo_entrenamiento: input.objetivo_entrenamiento,
+      dias_semana_preferidos: diasPreferidos,
+      minutos_por_sesion: input.minutos_por_sesion,
+      molestias_zonas: input.molestias_zonas,
+      division_preferida: input.division_preferida,
+      musculos_prioritarios: input.musculos_prioritarios,
+      lugar_entrenamiento: input.lugar_entrenamiento,
+      actividad_diaria: input.actividad_diaria,
+      ritmo_objetivo: input.ritmo_objetivo,
+      dia_inicio_rutina: input.dia_inicio_rutina,
+      meta_carbohidratos_gramos: plan.meta_carbohidratos_gramos,
+      meta_grasas_gramos: plan.meta_grasas_gramos,
+    };
+
+    let migracionPendiente = false;
+    let { data: perfil, error: perfilError } = await supabase
       .from("perfiles_usuario")
-      .upsert(
-        {
-          id: user.id,
-          nombre_completo: input.nombre_completo,
-          edad: input.edad,
-          sexo: input.sexo,
-          estatura_cm: input.estatura_cm,
-          peso_inicial_kg: input.peso_actual_kg,
-          peso_actual_kg: input.peso_actual_kg,
-          peso_objetivo_kg: input.peso_objetivo_kg,
-          nivel_experiencia: input.nivel_experiencia,
-          dias_entrenamiento_semana: input.dias_entrenamiento_semana,
-          equipamiento_disponible: input.equipamiento_disponible,
-          equipo_personalizado: input.equipo_personalizado ?? null,
-          inventario_discos: inventarioDefault,
-          meta_calorias_diarias: plan.meta_calorias_diarias,
-          meta_proteina_gramos: plan.meta_proteina_gramos,
-          meta_agua_ml: plan.meta_agua_ml,
-          meta_pasos_diarios: plan.meta_pasos_diarios,
-          zona_horaria: input.zona_horaria,
-          onboarding_completado: true,
-        },
-        { onConflict: "id" },
-      )
+      .upsert(payloadExtendido, { onConflict: "id" })
       .select("*")
       .single();
+
+    if (esErrorColumnaFaltante(perfilError)) {
+      migracionPendiente = true;
+      const retry = await supabase
+        .from("perfiles_usuario")
+        .upsert(payloadBase, { onConflict: "id" })
+        .select("*")
+        .single();
+      perfil = retry.data;
+      perfilError = retry.error;
+    }
 
     if (perfilError || !perfil) {
       safeServerLogger.error("onboarding_perfil_error", {
@@ -81,7 +123,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Registrar metrica inicial solo si aun no existe ninguna metrica previa
     const { count: metricasExistentes } = await supabase
       .from("metricas_corporales")
       .select("id", { count: "exact", head: true })
@@ -95,7 +136,6 @@ export async function POST(request: Request) {
       });
     }
 
-    // Precargar alarmas por defecto (10:00 AM, 12:00 PM, 4:00 PM) si el usuario no tiene ninguna
     const { count: alarmasExistentes } = await supabase
       .from("alarmas_usuario")
       .select("id", { count: "exact", head: true })
@@ -110,67 +150,32 @@ export async function POST(request: Request) {
       );
     }
 
-    // Generar rutina adaptativa semanal a partir del catalogo_ejercicios
-    const { data: catalogo } = await supabase
-      .from("catalogo_ejercicios")
-      .select(
-        "id, codigo_dataset, nombre, grupo_muscular, musculo_objetivo, equipamiento_requerido, nivel_dificultad, ruta_animacion",
-      );
+    const gen = await generarYGuardarRutinasUsuario(supabase, {
+      usuario_id: user.id,
+      equipamiento_disponible: input.equipamiento_disponible,
+      dias_entrenamiento_semana: input.dias_entrenamiento_semana,
+      nivel_experiencia: input.nivel_experiencia,
+      edad: input.edad,
+      objetivo_entrenamiento: input.objetivo_entrenamiento,
+      minutos_por_sesion: input.minutos_por_sesion,
+      molestias_zonas: input.molestias_zonas,
+      division_preferida: input.division_preferida,
+      musculos_prioritarios: input.musculos_prioritarios,
+      lugar_entrenamiento: input.lugar_entrenamiento,
+    });
 
-    let rutinasCreadas = 0;
-    if (catalogo && catalogo.length > 0) {
-      await supabase
-        .from("rutinas_usuario")
-        .update({ activa: false })
-        .eq("usuario_id", user.id)
-        .eq("activa", true);
-
-      const planSemanal = generarPlanSemanalAdaptativo({
-        catalogo,
-        equipamiento_usuario: input.equipamiento_disponible,
-        dias_entrenamiento_semana: input.dias_entrenamiento_semana,
-        nivel_experiencia: input.nivel_experiencia,
-      });
-
-      for (const dia of planSemanal) {
-        const { data: rutinaRow, error: rutinaErr } = await supabase
-          .from("rutinas_usuario")
-          .insert({
-            usuario_id: user.id,
-            numero_dia: dia.numero_dia,
-            titulo: dia.titulo,
-            es_descanso_activo: dia.es_descanso_activo,
-            recomendacion_recuperacion: dia.recomendacion_recuperacion,
-            activa: true,
-          })
-          .select("id")
-          .single();
-
-        if (!rutinaErr && rutinaRow) {
-          rutinasCreadas++;
-          if (dia.ejercicios.length > 0) {
-            await supabase.from("rutina_ejercicios").insert(
-              dia.ejercicios.map((ej) => ({
-                rutina_id: rutinaRow.id,
-                ejercicio_id: ej.ejercicio_id,
-                orden: ej.orden,
-                series_objetivo: ej.series_objetivo,
-                repeticiones_min: ej.repeticiones_min,
-                repeticiones_max: ej.repeticiones_max,
-                descanso_segundos: ej.descanso_segundos,
-              })),
-            );
-          }
-        }
-      }
-    }
+    const resumenPlan = gen.resumenPlan
+      ? { ...gen.resumenPlan, dias_semana_preferidos: diasPreferidos }
+      : null;
 
     return NextResponse.json(
       {
         ok: true,
         perfil,
         plan_metabolico: plan,
-        rutinas_generadas: rutinasCreadas,
+        rutinas_generadas: gen.rutinasCreadas,
+        resumen_plan: resumenPlan,
+        migracion_pendiente: migracionPendiente || gen.migracionPendiente,
       },
       { status: 201 },
     );

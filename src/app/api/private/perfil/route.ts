@@ -6,7 +6,12 @@ import {
 import { handleApiError, parseJsonBody } from "@/lib/api/http";
 import { actualizarPerfilSchema } from "@/lib/schemas/sudofit";
 import { calcularPlanMetabolico } from "@/lib/domain/calculadoras-metabolicas";
+import {
+  esErrorColumnaFaltante,
+  generarYGuardarRutinasUsuario,
+} from "@/lib/supabase/rutinas-server";
 import { safeServerLogger } from "@/lib/security/logger";
+import type { Json } from "@/types/database";
 
 export async function GET() {
   try {
@@ -83,6 +88,26 @@ export async function PATCH(request: Request) {
       input.nivel_experiencia ?? actual.nivel_experiencia;
     const dias_entrenamiento_semana =
       input.dias_entrenamiento_semana ?? actual.dias_entrenamiento_semana;
+    const actividad_diaria =
+      input.actividad_diaria ?? actual.actividad_diaria ?? "baja";
+    const ritmo_objetivo =
+      input.ritmo_objetivo ?? actual.ritmo_objetivo ?? "recomposicion";
+
+    const equipamiento_disponible =
+      input.equipamiento_disponible ?? actual.equipamiento_disponible;
+    const objetivo_entrenamiento =
+      input.objetivo_entrenamiento ??
+      actual.objetivo_entrenamiento ??
+      "recomposicion";
+    const minutos_por_sesion =
+      input.minutos_por_sesion ?? actual.minutos_por_sesion ?? 45;
+    const molestias_zonas = input.molestias_zonas ?? actual.molestias_zonas ?? [];
+    const division_preferida =
+      input.division_preferida ?? actual.division_preferida ?? "auto";
+    const musculos_prioritarios =
+      input.musculos_prioritarios ?? actual.musculos_prioritarios ?? [];
+    const lugar_entrenamiento =
+      input.lugar_entrenamiento ?? actual.lugar_entrenamiento ?? "casa";
 
     const recalculaPlan =
       input.edad !== undefined ||
@@ -91,7 +116,21 @@ export async function PATCH(request: Request) {
       input.peso_actual_kg !== undefined ||
       input.peso_objetivo_kg !== undefined ||
       input.nivel_experiencia !== undefined ||
-      input.dias_entrenamiento_semana !== undefined;
+      input.dias_entrenamiento_semana !== undefined ||
+      input.actividad_diaria !== undefined ||
+      input.ritmo_objetivo !== undefined;
+
+    const regeneraRutina =
+      input.equipamiento_disponible !== undefined ||
+      input.equipo_personalizado !== undefined ||
+      input.dias_entrenamiento_semana !== undefined ||
+      input.nivel_experiencia !== undefined ||
+      input.objetivo_entrenamiento !== undefined ||
+      input.minutos_por_sesion !== undefined ||
+      input.molestias_zonas !== undefined ||
+      input.division_preferida !== undefined ||
+      input.musculos_prioritarios !== undefined ||
+      input.lugar_entrenamiento !== undefined;
 
     const plan = recalculaPlan
       ? calcularPlanMetabolico({
@@ -102,41 +141,106 @@ export async function PATCH(request: Request) {
           peso_objetivo_kg,
           nivel_experiencia,
           dias_entrenamiento_semana,
+          actividad_diaria,
+          ritmo_objetivo,
         })
       : null;
 
-    const { data: actualizado, error: updateError } = await supabase
+    const updateBase = {
+      nombre_completo: input.nombre_completo ?? actual.nombre_completo,
+      edad,
+      sexo,
+      estatura_cm,
+      peso_actual_kg,
+      peso_objetivo_kg,
+      nivel_experiencia,
+      dias_entrenamiento_semana,
+      equipamiento_disponible,
+      equipo_personalizado:
+        input.equipo_personalizado !== undefined
+          ? input.equipo_personalizado
+          : actual.equipo_personalizado,
+      inventario_discos: input.inventario_discos ?? actual.inventario_discos,
+      zona_horaria: input.zona_horaria ?? actual.zona_horaria,
+      ...(plan
+        ? {
+            meta_calorias_diarias: plan.meta_calorias_diarias,
+            meta_proteina_gramos: plan.meta_proteina_gramos,
+            meta_agua_ml: plan.meta_agua_ml,
+            meta_pasos_diarios: plan.meta_pasos_diarios,
+          }
+        : {}),
+    };
+
+    const updateExtendido = {
+      ...updateBase,
+      ...(input.unidad_peso !== undefined ? { unidad_peso: input.unidad_peso } : {}),
+      ...(input.unidad_cargas_gym !== undefined
+        ? { unidad_cargas_gym: input.unidad_cargas_gym }
+        : {}),
+      ...(input.objetivo_entrenamiento !== undefined
+        ? { objetivo_entrenamiento: input.objetivo_entrenamiento }
+        : {}),
+      ...(input.dias_semana_preferidos !== undefined
+        ? { dias_semana_preferidos: input.dias_semana_preferidos }
+        : {}),
+      ...(input.minutos_por_sesion !== undefined
+        ? { minutos_por_sesion: input.minutos_por_sesion }
+        : {}),
+      ...(input.molestias_zonas !== undefined
+        ? { molestias_zonas: input.molestias_zonas }
+        : {}),
+      ...(input.division_preferida !== undefined
+        ? { division_preferida: input.division_preferida }
+        : {}),
+      ...(input.musculos_prioritarios !== undefined
+        ? { musculos_prioritarios: input.musculos_prioritarios }
+        : {}),
+      ...(input.lugar_entrenamiento !== undefined
+        ? { lugar_entrenamiento: input.lugar_entrenamiento }
+        : {}),
+      ...(input.actividad_diaria !== undefined
+        ? { actividad_diaria: input.actividad_diaria }
+        : {}),
+      ...(input.ritmo_objetivo !== undefined
+        ? { ritmo_objetivo: input.ritmo_objetivo }
+        : {}),
+      ...(input.dia_inicio_rutina !== undefined
+        ? { dia_inicio_rutina: input.dia_inicio_rutina }
+        : {}),
+      ...(input.preferencias_tablero !== undefined
+        ? {
+            preferencias_tablero: {
+              ...(actual.preferencias_tablero ?? {}),
+              ...(input.preferencias_tablero as Record<string, Json>),
+            },
+          }
+        : {}),
+      ...(plan
+        ? {
+            meta_carbohidratos_gramos: plan.meta_carbohidratos_gramos,
+            meta_grasas_gramos: plan.meta_grasas_gramos,
+          }
+        : {}),
+    };
+
+    let { data: actualizado, error: updateError } = await supabase
       .from("perfiles_usuario")
-      .update({
-        nombre_completo: input.nombre_completo ?? actual.nombre_completo,
-        edad,
-        sexo,
-        estatura_cm,
-        peso_actual_kg,
-        peso_objetivo_kg,
-        nivel_experiencia,
-        dias_entrenamiento_semana,
-        equipamiento_disponible:
-          input.equipamiento_disponible ?? actual.equipamiento_disponible,
-        equipo_personalizado:
-          input.equipo_personalizado !== undefined
-            ? input.equipo_personalizado
-            : actual.equipo_personalizado,
-        inventario_discos:
-          input.inventario_discos ?? actual.inventario_discos,
-        zona_horaria: input.zona_horaria ?? actual.zona_horaria,
-        ...(plan
-          ? {
-              meta_calorias_diarias: plan.meta_calorias_diarias,
-              meta_proteina_gramos: plan.meta_proteina_gramos,
-              meta_agua_ml: plan.meta_agua_ml,
-              meta_pasos_diarios: plan.meta_pasos_diarios,
-            }
-          : {}),
-      })
+      .update(updateExtendido)
       .eq("id", user.id)
       .select("*")
       .single();
+
+    if (esErrorColumnaFaltante(updateError)) {
+      const retry = await supabase
+        .from("perfiles_usuario")
+        .update(updateBase)
+        .eq("id", user.id)
+        .select("*")
+        .single();
+      actualizado = retry.data;
+      updateError = retry.error;
+    }
 
     if (updateError || !actualizado) {
       safeServerLogger.error("perfil_patch_error", { code: updateError?.code });
@@ -146,10 +250,29 @@ export async function PATCH(request: Request) {
       );
     }
 
+    let rutinasRegeneradas = 0;
+    if (regeneraRutina) {
+      const gen = await generarYGuardarRutinasUsuario(supabase, {
+        usuario_id: user.id,
+        equipamiento_disponible,
+        dias_entrenamiento_semana,
+        nivel_experiencia,
+        edad,
+        objetivo_entrenamiento,
+        minutos_por_sesion,
+        molestias_zonas,
+        division_preferida,
+        musculos_prioritarios,
+        lugar_entrenamiento,
+      });
+      rutinasRegeneradas = gen.rutinasCreadas;
+    }
+
     return NextResponse.json({
       ok: true,
       perfil: actualizado,
       plan_metabolico: plan,
+      rutinas_regeneradas: rutinasRegeneradas,
     });
   } catch (error) {
     return handleApiError(error);

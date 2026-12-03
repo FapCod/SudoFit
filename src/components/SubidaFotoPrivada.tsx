@@ -1,17 +1,26 @@
 "use client";
 
 import {
+  forwardRef,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useRef,
   useState,
   type ChangeEvent,
   type MouseEvent,
 } from "react";
-import { Eraser, Lock, ShieldAlert, Upload } from "lucide-react";
+import { Eraser, Lock, ShieldAlert, Upload, X } from "lucide-react";
 import { AVISO_SEGURIDAD_FOTOS } from "@/lib/domain/catalogos-estaticos";
 
-type VistaFoto = "frente" | "perfil" | "espalda";
+export type VistaFoto = "frente" | "perfil" | "espalda";
+
+export interface SubidaFotoPrivadaHandle {
+  seleccionarVista: (
+    vista: VistaFoto,
+    metricaObjetivoId?: string | null,
+  ) => void;
+}
 
 interface Props {
   metricaId: string | null;
@@ -25,22 +34,76 @@ interface MarcaRostro {
   modo: "circulo" | "difuminado";
 }
 
-export function SubidaFotoPrivada({ metricaId, onSubidaExitosa }: Props) {
-  const [avisoAceptado, setAvisoAceptado] = useState(false);
-  const [vista, setVista] = useState<VistaFoto>("frente");
-  const [modoCobertura, setModoCobertura] = useState<"circulo" | "difuminado">(
-    "circulo",
-  );
-  const [radioCobertura, setRadioCobertura] = useState(44);
-  const [imagenCargada, setImagenCargada] = useState<HTMLImageElement | null>(
-    null,
-  );
-  const [marcas, setMarcas] = useState<MarcaRostro[]>([]);
-  const [subiendo, setSubiendo] = useState(false);
-  const [estadoMsg, setEstadoMsg] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+export const SubidaFotoPrivada = forwardRef<SubidaFotoPrivadaHandle, Props>(
+  function SubidaFotoPrivada({ metricaId, onSubidaExitosa }, ref) {
+    const [avisoAceptado, setAvisoAceptado] = useState(false);
+    const [avisoResaltado, setAvisoResaltado] = useState(false);
+    const [vista, setVista] = useState<VistaFoto>("frente");
+    const [metricaObjetivo, setMetricaObjetivo] = useState<string | null>(null);
+    const [modoCobertura, setModoCobertura] = useState<
+      "circulo" | "difuminado"
+    >("circulo");
+    const [radioCobertura, setRadioCobertura] = useState(44);
+    const [imagenCargada, setImagenCargada] = useState<HTMLImageElement | null>(
+      null,
+    );
+    const [marcas, setMarcas] = useState<MarcaRostro[]>([]);
+    const [subiendo, setSubiendo] = useState(false);
+    const [estadoMsg, setEstadoMsg] = useState<string | null>(null);
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const fileInputRef = useRef<HTMLInputElement | null>(null);
+    const avisoBoxRef = useRef<HTMLDivElement | null>(null);
+    const sectionRef = useRef<HTMLElement | null>(null);
+
+    const metricaActivaId = metricaObjetivo ?? metricaId;
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        seleccionarVista(
+          nuevaVista: VistaFoto,
+          metricaObjetivoId?: string | null,
+        ) {
+          setErrorMsg(null);
+          setEstadoMsg(null);
+          setVista(nuevaVista);
+          if (metricaObjetivoId) {
+            setMetricaObjetivo(metricaObjetivoId);
+          } else {
+            setMetricaObjetivo(null);
+          }
+
+          const idFinal = metricaObjetivoId ?? metricaId;
+          if (!avisoAceptado) {
+            setAvisoResaltado(true);
+            setErrorMsg(
+              `Para subir la foto (${nuevaVista}), primero confirma el aviso obligatorio de privacidad y seguridad.`,
+            );
+            avisoBoxRef.current?.scrollIntoView({
+              behavior: "smooth",
+              block: "center",
+            });
+            return;
+          }
+
+          if (!idFinal) {
+            setErrorMsg(
+              "Registra primero un peso corporal arriba para habilitar la subida.",
+            );
+            sectionRef.current?.scrollIntoView({
+              behavior: "smooth",
+              block: "center",
+            });
+            return;
+          }
+
+          fileInputRef.current?.click();
+        },
+      }),
+      [avisoAceptado, metricaId],
+    );
 
   const redibujarCanvas = useCallback(() => {
     const canvas = canvasRef.current;
@@ -92,6 +155,7 @@ export function SubidaFotoPrivada({ metricaId, onSubidaExitosa }: Props) {
     setErrorMsg(null);
     setEstadoMsg(null);
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
     const reader = new FileReader();
@@ -100,6 +164,10 @@ export function SubidaFotoPrivada({ metricaId, onSubidaExitosa }: Props) {
       img.onload = () => {
         setImagenCargada(img);
         setMarcas([]);
+        sectionRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "center",
+        });
       };
       img.src = String(reader.result);
     };
@@ -122,11 +190,12 @@ export function SubidaFotoPrivada({ metricaId, onSubidaExitosa }: Props) {
   };
 
   const subirFotoPrivada = async () => {
-    if (!metricaId) {
+    if (!metricaActivaId) {
       setErrorMsg("Primero registra tu peso de hoy para asociar la foto.");
       return;
     }
     if (!avisoAceptado) {
+      setAvisoResaltado(true);
       setErrorMsg("Debes aceptar el aviso obligatorio de seguridad primero.");
       return;
     }
@@ -154,7 +223,7 @@ export function SubidaFotoPrivada({ metricaId, onSubidaExitosa }: Props) {
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
-          metrica_id: metricaId,
+          metrica_id: metricaActivaId,
           vista,
           mime_type: "image/webp",
           tamano_bytes: blob.size,
@@ -185,7 +254,7 @@ export function SubidaFotoPrivada({ metricaId, onSubidaExitosa }: Props) {
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
-          metrica_id: metricaId,
+          metrica_id: metricaActivaId,
           vista,
           ruta_storage: signJson.ruta_storage,
           aviso_seguridad_aceptado: true,
@@ -199,6 +268,7 @@ export function SubidaFotoPrivada({ metricaId, onSubidaExitosa }: Props) {
       setEstadoMsg(`Foto privada (${vista}) subida de forma segura.`);
       setImagenCargada(null);
       setMarcas([]);
+      setMetricaObjetivo(null);
       onSubidaExitosa();
     } catch (err) {
       setErrorMsg(
@@ -210,7 +280,10 @@ export function SubidaFotoPrivada({ metricaId, onSubidaExitosa }: Props) {
   };
 
   return (
-    <section className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+    <section
+      ref={sectionRef}
+      className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5"
+    >
       <div className="flex items-center gap-2 text-emerald-400">
         <Lock className="h-5 w-5" />
         <h2 className="text-base font-bold text-zinc-50">
@@ -219,7 +292,14 @@ export function SubidaFotoPrivada({ metricaId, onSubidaExitosa }: Props) {
       </div>
 
       {/* Cuadro obligatorio de privacidad y seguridad (RF-07.3) */}
-      <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-100">
+      <div
+        ref={avisoBoxRef}
+        className={`rounded-xl border p-4 text-sm text-amber-100 transition ${
+          avisoResaltado && !avisoAceptado
+            ? "border-amber-400 bg-amber-500/20 ring-2 ring-amber-400/60"
+            : "border-amber-500/40 bg-amber-500/10"
+        }`}
+      >
         <p className="flex items-center gap-2 font-bold text-amber-300">
           <ShieldAlert className="h-5 w-5" />
           {AVISO_SEGURIDAD_FOTOS.titulo}
@@ -237,7 +317,14 @@ export function SubidaFotoPrivada({ metricaId, onSubidaExitosa }: Props) {
           <input
             type="checkbox"
             checked={avisoAceptado}
-            onChange={(e) => setAvisoAceptado(e.target.checked)}
+            onChange={(e) => {
+              const checked = e.target.checked;
+              setAvisoAceptado(checked);
+              if (checked) {
+                setAvisoResaltado(false);
+                setErrorMsg(null);
+              }
+            }}
             className="h-5 w-5 accent-emerald-500"
           />
           Confirmo que la foto cumple estas normas (sin desnudos, sin ninos ni
@@ -267,13 +354,14 @@ export function SubidaFotoPrivada({ metricaId, onSubidaExitosa }: Props) {
             Seleccionar imagen (requiere aceptar aviso)
           </label>
           <input
+            ref={fileInputRef}
             type="file"
             accept="image/jpeg,image/png,image/webp"
-            disabled={!avisoAceptado || !metricaId}
+            disabled={!avisoAceptado || !metricaActivaId}
             onChange={handleArchivo}
             className="min-h-[46px] w-full cursor-pointer rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-xs text-zinc-300 disabled:cursor-not-allowed disabled:opacity-40"
           />
-          {!metricaId && (
+          {!metricaActivaId && (
             <p className="mt-1 text-[11px] text-amber-300">
               Registra primero un peso corporal arriba para habilitar la subida.
             </p>
@@ -343,17 +431,32 @@ export function SubidaFotoPrivada({ metricaId, onSubidaExitosa }: Props) {
             />
           </div>
 
-          <button
-            type="button"
-            onClick={() => void subirFotoPrivada()}
-            disabled={subiendo}
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-60"
-          >
-            <Upload className="h-4 w-4" />
-            {subiendo
-              ? "Subiendo al bucket privado..."
-              : `Subir foto (${vista}) cifrada`}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void subirFotoPrivada()}
+              disabled={subiendo}
+              className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-60"
+            >
+              <Upload className="h-4 w-4" />
+              {subiendo
+                ? "Subiendo al bucket privado..."
+                : `Subir foto (${vista}) cifrada`}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setImagenCargada(null);
+                setMarcas([]);
+                setMetricaObjetivo(null);
+              }}
+              disabled={subiendo}
+              className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-zinc-700 px-3.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800"
+            >
+              <X className="h-4 w-4" />
+              Cancelar
+            </button>
+          </div>
         </div>
       )}
 
@@ -369,4 +472,4 @@ export function SubidaFotoPrivada({ metricaId, onSubidaExitosa }: Props) {
       )}
     </section>
   );
-}
+});

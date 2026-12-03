@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   evaluarSobrecargaProgresiva,
   generarPlanSemanalAdaptativo,
+  generarResumenPlanAdaptativo,
   type EjercicioCatalogoMin,
 } from "@/lib/domain/motor-rutinas";
 import { generarCalentamientoParaRutina } from "@/lib/domain/calentamiento";
@@ -145,5 +146,127 @@ describe("motor-rutinas (RF-02)", () => {
     expect(pasos[0].titulo).toContain("Cervical");
     expect(pasos.some((p) => p.titulo.includes("Hombro"))).toBe(true);
     expect(pasos.some((p) => p.titulo.includes("Cadera"))).toBe(true);
+  });
+
+  it("adapta division, molestias articulares, limite de minutos y menores de 18", () => {
+    const catalogoExtendido: EjercicioCatalogoMin[] = [
+      ...MOCK_CATALOGO,
+      {
+        id: "ej-peso-muerto",
+        codigo_dataset: "1009",
+        nombre: "Peso Muerto Rumano con Barra",
+        grupo_muscular: "piernas",
+        musculo_objetivo: "isquios",
+        equipamiento_requerido: "barra_recta",
+        nivel_dificultad: "intermedio",
+        ruta_animacion: "https://cdn.jsdelivr.net/gh/fapcod/sudofit-assets@main/webp/1009.webp",
+      },
+      {
+        id: "ej-puente-gluteo",
+        codigo_dataset: "1010",
+        nombre: "Puente de Gluteo en Suelo",
+        grupo_muscular: "piernas",
+        musculo_objetivo: "gluteos",
+        equipamiento_requerido: "colchoneta",
+        nivel_dificultad: "principiante",
+        ruta_animacion: "https://cdn.jsdelivr.net/gh/fapcod/sudofit-assets@main/webp/1010.webp",
+      },
+    ];
+
+    const resumen = generarResumenPlanAdaptativo({
+      catalogo: catalogoExtendido,
+      equipamiento_usuario: ["barra_recta", "silla", "mancuernas_regulables"],
+      dias_entrenamiento_semana: 4,
+      nivel_experiencia: "principiante",
+      edad: 17,
+      objetivo_entrenamiento: "ganar_fuerza",
+      minutos_por_sesion: 30,
+      molestias_zonas: ["zona_lumbar"],
+      division_preferida: "torso_pierna",
+      musculos_prioritarios: ["espalda"],
+      lugar_entrenamiento: "casa",
+    });
+
+    expect(resumen.division_aplicada).toBe("torso_pierna");
+    expect(resumen.dias).toHaveLength(4);
+    expect(resumen.explicaciones_adaptacion.some((e) => e.includes("zona lumbar"))).toBe(true);
+    expect(resumen.explicaciones_adaptacion.some((e) => e.includes("18 anos"))).toBe(true);
+    // Menor de 18 nunca recibe series de < 6 reps
+    const todosEj = resumen.dias.flatMap((d) => d.ejercicios);
+    expect(todosEj.every((e) => e.repeticiones_min >= 6)).toBe(true);
+    // Con molestia lumbar se prioriza variante segura sobre peso muerto
+    expect(todosEj.some((e) => e.ejercicio_id === "ej-peso-muerto")).toBe(false);
+  });
+
+  it("excluye estrictamente ejercicios que requieren banco cuando solo hay mancuernas, colchoneta y soportes", () => {
+    const catalogoBancoVsSuelo: EjercicioCatalogoMin[] = [
+      ...MOCK_CATALOGO,
+      {
+        id: "ej-press-banca-manc",
+        codigo_dataset: "0289",
+        nombre: "Press de Banca con Mancuernas",
+        grupo_muscular: "pecho",
+        musculo_objetivo: "pectorales",
+        equipamiento_requerido: "mancuernas_regulables",
+        nivel_dificultad: "principiante",
+        ruta_animacion: "https://cdn.jsdelivr.net/gh/fapcod/sudofit-assets@main/webp/0289.webp",
+        instrucciones_tecnica: [
+          "Tumbate boca arriba en un banco con una mancuerna en cada mano.",
+        ],
+      },
+      {
+        id: "ej-press-suelo-manc",
+        codigo_dataset: "9901",
+        nombre: "Press de Pecho en el Suelo con Mancuernas (Floor Press)",
+        grupo_muscular: "pecho",
+        musculo_objetivo: "pectorales",
+        equipamiento_requerido: "mancuernas_regulables",
+        nivel_dificultad: "principiante",
+        ruta_animacion: "https://cdn.jsdelivr.net/gh/fapcod/sudofit-assets@main/webp/0340.webp",
+        instrucciones_tecnica: [
+          "Tumbate boca arriba sobre una colchoneta en el suelo con las rodillas flexionadas.",
+        ],
+      },
+      {
+        id: "ej-flexiones-suelo",
+        codigo_dataset: "0258",
+        nombre: "Flexiones en Reloj",
+        grupo_muscular: "pecho",
+        musculo_objetivo: "pectorales",
+        equipamiento_requerido: "colchoneta",
+        nivel_dificultad: "principiante",
+        ruta_animacion: "https://cdn.jsdelivr.net/gh/fapcod/sudofit-assets@main/webp/0258.webp",
+      },
+      {
+        id: "ej-remo-casa",
+        codigo_dataset: "0293",
+        nombre: "Remo Inclinado con Mancuernas",
+        grupo_muscular: "espalda",
+        musculo_objetivo: "espalda alta",
+        equipamiento_requerido: "mancuernas_regulables",
+        nivel_dificultad: "principiante",
+        ruta_animacion: "https://cdn.jsdelivr.net/gh/fapcod/sudofit-assets@main/webp/0293.webp",
+      },
+    ];
+
+    const plan = generarPlanSemanalAdaptativo({
+      catalogo: catalogoBancoVsSuelo,
+      equipamiento_usuario: [
+        "mancuernas_regulables",
+        "colchoneta",
+        "soportes_flexiones",
+        "barra_conectora",
+      ],
+      dias_entrenamiento_semana: 4,
+      nivel_experiencia: "principiante",
+      lugar_entrenamiento: "casa",
+    });
+
+    const idsElegidos = plan.flatMap((d) =>
+      d.ejercicios.map((e) => e.ejercicio_id),
+    );
+    expect(idsElegidos).not.toContain("ej-press-banca-manc");
+    expect(idsElegidos).toContain("ej-press-suelo-manc");
+    expect(idsElegidos).toContain("ej-remo-casa");
   });
 });

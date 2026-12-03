@@ -1,33 +1,40 @@
 "use client";
 
+import { useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   Bell,
+  ClipboardList,
   Dumbbell,
   LayoutDashboard,
   LogOut,
-  SlidersHorizontal,
+  Plus,
+  Scale,
+  User,
   Utensils,
   Wifi,
   WifiOff,
+  X,
 } from "lucide-react";
-import type { ReactNode } from "react";
 import { usePwaRuntime } from "@/components/PwaRuntimeProvider";
 
-const NAV_ITEMS = [
+const NAV_DESKTOP = [
   { href: "/dashboard", label: "Inicio", icon: LayoutDashboard },
-  { href: "/entrenar", label: "Entrenar", icon: Dumbbell },
+  { href: "/entrenar", label: "Rutina y Entreno", icon: Dumbbell },
   { href: "/nutricion", label: "Nutricion", icon: Utensils },
   { href: "/progreso", label: "Progreso", icon: Activity },
   { href: "/alarmas", label: "Alarmas", icon: Bell },
+  { href: "/perfil", label: "Perfil", icon: User },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const [modalRapidoAbierto, setModalRapidoAbierto] = useState(false);
+
   const {
     isOnline,
     colaPendiente,
@@ -48,6 +55,17 @@ export function AppShell({ children }: { children: ReactNode }) {
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   };
 
+  if (pathname === "/onboarding" || pathname.startsWith("/onboarding/")) {
+    return (
+      <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-zinc-950 text-zinc-100">
+        {children}
+      </div>
+    );
+  }
+
+  const esActivo = (href: string) =>
+    pathname === href || pathname.startsWith(`${href}/`);
+
   return (
     <div className="flex min-h-screen w-full max-w-full flex-col overflow-x-hidden bg-zinc-950 text-zinc-100 md:flex-row">
       {/* Sidebar Desktop */}
@@ -65,15 +83,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               <p className="text-lg font-bold leading-none text-zinc-50">
                 SudoFit
               </p>
-              <p className="text-xs text-zinc-400">Recomposicion en casa</p>
+              <p className="text-xs text-zinc-400">Hipertrofia y nutricion</p>
             </div>
           </Link>
 
           <nav className="space-y-1.5" aria-label="Navegacion principal">
-            {NAV_ITEMS.map((item) => {
+            {NAV_DESKTOP.map((item) => {
               const Icon = item.icon;
-              const active =
-                pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const active = esActivo(item.href);
               return (
                 <Link
                   key={item.href}
@@ -89,17 +106,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </Link>
               );
             })}
-            <Link
-              href="/onboarding"
-              className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition ${
-                pathname === "/onboarding"
-                  ? "bg-emerald-500/15 text-emerald-400"
-                  : "text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100"
-              }`}
-            >
-              <SlidersHorizontal className="h-5 w-5" />
-              Perfil y Equipo
-            </Link>
           </nav>
         </div>
 
@@ -127,9 +133,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       {/* Main Content */}
-      <div className="flex min-w-0 max-w-full flex-1 flex-col overflow-x-hidden pb-24 md:pb-8">
+      <div className="flex min-w-0 max-w-full flex-1 flex-col overflow-x-hidden pb-28 md:pb-8">
         <header className="sticky top-0 z-30 flex w-full items-center justify-between gap-2 border-b border-zinc-800/80 bg-zinc-950/90 px-3 py-2.5 backdrop-blur-md sm:px-4 sm:py-3 md:px-8">
-          <div className="flex shrink-0 items-center gap-2 md:hidden">
+          <Link href="/dashboard" className="flex shrink-0 items-center gap-2 md:hidden">
             <Image
               src="/logo-sudofit.webp"
               alt="Logo SudoFit"
@@ -140,7 +146,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="text-sm font-bold text-zinc-50 sm:text-base">
               SudoFit
             </span>
-          </div>
+          </Link>
 
           <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2.5">
             {escritorioActivo && (
@@ -172,7 +178,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               {isOnline ? (
                 <>
                   <Wifi className="h-3.5 w-3.5" />
-                  <span className="hidden xs:inline sm:inline">En linea</span>
+                  <span className="hidden sm:inline">En linea</span>
                 </>
               ) : (
                 <>
@@ -183,51 +189,188 @@ export function AppShell({ children }: { children: ReactNode }) {
             </span>
 
             <Link
-              href="/onboarding"
+              href="/alarmas"
               className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl border border-zinc-800 text-zinc-300 hover:bg-zinc-900 md:hidden"
-              aria-label="Perfil y equipo"
+              aria-label="Alarmas"
             >
-              <SlidersHorizontal className="h-4 w-4" />
+              <Bell className="h-4 w-4" />
             </Link>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl border border-zinc-800 text-zinc-300 hover:bg-zinc-900 md:hidden"
-              aria-label="Cerrar sesion"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
           </div>
         </header>
 
-        <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-6 md:px-8">
+        <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-5 md:px-8">
           {children}
         </main>
       </div>
 
-      {/* Bottom Mobile Nav (>= 44px touch targets, siempre ajustado al 100vw) */}
+      {/* Modal "+" Cargar Rapido en Movil */}
+      {modalRapidoAbierto && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/80 p-4 backdrop-blur-sm md:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cargar algo rapido"
+        >
+          <div className="w-full max-w-md rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-[11px] font-bold tracking-wider text-emerald-400 uppercase">
+                  Acceso rapido
+                </p>
+                <h2 className="text-lg font-black text-zinc-50">
+                  Cargar algo rapido
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalRapidoAbierto(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-700 text-zinc-400 hover:text-zinc-100"
+                aria-label="Cerrar menu rapido"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5">
+              <Link
+                href="/nutricion"
+                onClick={() => setModalRapidoAbierto(false)}
+                className="flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/70 p-3.5 transition hover:border-emerald-500/50"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+                  <Utensils className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-sm font-bold text-zinc-100">
+                    Comidas e hidratacion
+                  </p>
+                  <p className="text-xs text-zinc-400">
+                    Anota kcal, proteina y vasos de agua de hoy
+                  </p>
+                </div>
+              </Link>
+
+              <Link
+                href="/progreso?tab=cuerpo"
+                onClick={() => setModalRapidoAbierto(false)}
+                className="flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/70 p-3.5 transition hover:border-emerald-500/50"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+                  <Scale className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-sm font-bold text-zinc-100">
+                    Peso corporal y cintura
+                  </p>
+                  <p className="text-xs text-zinc-400">
+                    Registra medicion de hoy para tu tendencia
+                  </p>
+                </div>
+              </Link>
+
+              <Link
+                href="/entrenar"
+                onClick={() => setModalRapidoAbierto(false)}
+                className="flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/70 p-3.5 transition hover:border-emerald-500/50"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+                  <Dumbbell className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-sm font-bold text-zinc-100">
+                    Ir a mi rutina / entrenar
+                  </p>
+                  <p className="text-xs text-zinc-400">
+                    Edita ejercicios o inicia tu sesion guiada
+                  </p>
+                </div>
+              </Link>
+
+              <Link
+                href="/alarmas"
+                onClick={() => setModalRapidoAbierto(false)}
+                className="flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/70 p-3.5 transition hover:border-emerald-500/50"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-zinc-800 text-zinc-200">
+                  <Bell className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-sm font-bold text-zinc-100">
+                    Alarmas y pausas activas
+                  </p>
+                  <p className="text-xs text-zinc-400">
+                    Programa recordatorios y tono de descanso
+                  </p>
+                </div>
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom Mobile Nav (Hoy | Rutina | + | Progreso | Perfil) */}
       <nav
         aria-label="Navegacion movil"
-        className="fixed inset-x-0 bottom-0 z-40 grid w-full max-w-[100vw] grid-cols-5 overflow-hidden border-t border-zinc-800 bg-zinc-950/95 px-1 py-1.5 backdrop-blur-md md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid w-full max-w-[100vw] grid-cols-5 items-center border-t border-zinc-800 bg-zinc-950/95 px-1 py-1.5 backdrop-blur-md md:hidden"
       >
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const active =
-            pathname === item.href || pathname.startsWith(`${item.href}/`);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-[11px] font-medium transition ${
-                active ? "text-emerald-400" : "text-zinc-400 hover:text-zinc-200"
-              }`}
-            >
-              <Icon className="h-5 w-5 shrink-0" />
-              <span className="max-w-full truncate">{item.label}</span>
-            </Link>
-          );
-        })}
+        <Link
+          href="/dashboard"
+          className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-[11px] font-medium transition ${
+            esActivo("/dashboard")
+              ? "text-emerald-400"
+              : "text-zinc-400 hover:text-zinc-200"
+          }`}
+        >
+          <LayoutDashboard className="h-5 w-5 shrink-0" />
+          <span className="max-w-full truncate">Hoy</span>
+        </Link>
+
+        <Link
+          href="/entrenar"
+          className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-[11px] font-medium transition ${
+            esActivo("/entrenar")
+              ? "text-emerald-400"
+              : "text-zinc-400 hover:text-zinc-200"
+          }`}
+        >
+          <ClipboardList className="h-5 w-5 shrink-0" />
+          <span className="max-w-full truncate">Rutina</span>
+        </Link>
+
+        <div className="flex items-center justify-center">
+          <button
+            type="button"
+            onClick={() => setModalRapidoAbierto(true)}
+            aria-label="Cargar algo rapido"
+            className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500 text-zinc-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400 active:scale-95"
+          >
+            <Plus className="h-6 w-6" />
+          </button>
+        </div>
+
+        <Link
+          href="/progreso"
+          className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-[11px] font-medium transition ${
+            esActivo("/progreso")
+              ? "text-emerald-400"
+              : "text-zinc-400 hover:text-zinc-200"
+          }`}
+        >
+          <Activity className="h-5 w-5 shrink-0" />
+          <span className="max-w-full truncate">Progreso</span>
+        </Link>
+
+        <Link
+          href="/perfil"
+          className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-[11px] font-medium transition ${
+            esActivo("/perfil")
+              ? "text-emerald-400"
+              : "text-zinc-400 hover:text-zinc-200"
+          }`}
+        >
+          <User className="h-5 w-5 shrink-0" />
+          <span className="max-w-full truncate">Perfil</span>
+        </Link>
       </nav>
     </div>
   );

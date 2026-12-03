@@ -9,6 +9,7 @@ const PROTECTED_PAGE_PREFIXES = [
   "/nutricion",
   "/progreso",
   "/alarmas",
+  "/perfil",
   "/onboarding",
 ];
 
@@ -102,6 +103,7 @@ export const config = {
     "/nutricion/:path*",
     "/progreso/:path*",
     "/alarmas/:path*",
+    "/perfil/:path*",
     "/onboarding/:path*",
     "/api/private/:path*",
     "/login",

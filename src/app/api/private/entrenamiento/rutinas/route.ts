@@ -4,7 +4,7 @@ import {
   requireAuthenticatedContext,
 } from "@/lib/supabase/auth";
 import { handleApiError } from "@/lib/api/http";
-import { generarPlanSemanalAdaptativo } from "@/lib/domain/motor-rutinas";
+import { generarYGuardarRutinasUsuario } from "@/lib/supabase/rutinas-server";
 import { safeServerLogger } from "@/lib/security/logger";
 
 export async function GET() {
@@ -134,13 +134,21 @@ export async function POST() {
 
     assertOwnership(perfil.id, user.id);
 
-    const { data: catalogo, error: catErr } = await supabase
-      .from("catalogo_ejercicios")
-      .select(
-        "id, codigo_dataset, nombre, grupo_muscular, musculo_objetivo, equipamiento_requerido, nivel_dificultad, ruta_animacion",
-      );
+    const gen = await generarYGuardarRutinasUsuario(supabase, {
+      usuario_id: user.id,
+      equipamiento_disponible: perfil.equipamiento_disponible,
+      dias_entrenamiento_semana: perfil.dias_entrenamiento_semana,
+      nivel_experiencia: perfil.nivel_experiencia,
+      edad: perfil.edad,
+      objetivo_entrenamiento: perfil.objetivo_entrenamiento ?? "recomposicion",
+      minutos_por_sesion: perfil.minutos_por_sesion ?? 45,
+      molestias_zonas: perfil.molestias_zonas ?? [],
+      division_preferida: perfil.division_preferida ?? "auto",
+      musculos_prioritarios: perfil.musculos_prioritarios ?? [],
+      lugar_entrenamiento: perfil.lugar_entrenamiento ?? "casa",
+    });
 
-    if (catErr || !catalogo || catalogo.length === 0) {
+    if (gen.rutinasCreadas === 0) {
       return NextResponse.json(
         {
           ok: false,
@@ -151,53 +159,10 @@ export async function POST() {
       );
     }
 
-    await supabase
-      .from("rutinas_usuario")
-      .update({ activa: false })
-      .eq("usuario_id", user.id)
-      .eq("activa", true);
-
-    const plan = generarPlanSemanalAdaptativo({
-      catalogo,
-      equipamiento_usuario: perfil.equipamiento_disponible,
-      dias_entrenamiento_semana: perfil.dias_entrenamiento_semana,
-      nivel_experiencia: perfil.nivel_experiencia,
-    });
-
-    const creadas = [];
-    for (const dia of plan) {
-      const { data: row } = await supabase
-        .from("rutinas_usuario")
-        .insert({
-          usuario_id: user.id,
-          numero_dia: dia.numero_dia,
-          titulo: dia.titulo,
-          es_descanso_activo: dia.es_descanso_activo,
-          recomendacion_recuperacion: dia.recomendacion_recuperacion,
-          activa: true,
-        })
-        .select("*")
-        .single();
-
-      if (row) {
-        creadas.push(row);
-        if (dia.ejercicios.length > 0) {
-          await supabase.from("rutina_ejercicios").insert(
-            dia.ejercicios.map((ej) => ({
-              rutina_id: row.id,
-              ejercicio_id: ej.ejercicio_id,
-              orden: ej.orden,
-              series_objetivo: ej.series_objetivo,
-              repeticiones_min: ej.repeticiones_min,
-              repeticiones_max: ej.repeticiones_max,
-              descanso_segundos: ej.descanso_segundos,
-            })),
-          );
-        }
-      }
-    }
-
-    return NextResponse.json({ ok: true, rutinas: creadas }, { status: 201 });
+    return NextResponse.json(
+      { ok: true, rutinas: gen.rutinasFilas },
+      { status: 201 },
+    );
   } catch (error) {
     return handleApiError(error);
   }

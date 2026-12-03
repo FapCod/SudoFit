@@ -8,6 +8,38 @@ export type Json =
 
 export type NivelExperiencia = "principiante" | "intermedio" | "avanzado";
 export type SexoBiologico = "masculino" | "femenino";
+export type UnidadPeso = "kg" | "lb";
+export type ObjetivoEntrenamiento =
+  | "ganar_musculo"
+  | "recomposicion"
+  | "ganar_fuerza";
+export type MolestiaZona =
+  | "ninguna"
+  | "hombro"
+  | "zona_lumbar"
+  | "rodilla"
+  | "codo_muneca";
+export type DivisionPreferida = "auto" | "full_body" | "torso_pierna" | "ppl";
+export type MusculoPrioritario =
+  | "todo_cuerpo"
+  | "pecho"
+  | "espalda"
+  | "hombros"
+  | "biceps"
+  | "triceps"
+  | "abdomen"
+  | "cuadriceps"
+  | "isquios"
+  | "gluteos"
+  | "gemelos";
+export type LugarEntrenamiento = "casa" | "gimnasio" | "calistenia";
+export type ActividadDiaria = "baja" | "media" | "alta";
+export type RitmoObjetivo =
+  | "bajar_grasa"
+  | "recomposicion"
+  | "mantener"
+  | "ganar_musculo";
+export type ConexionMuscular = "buena" | "regular" | "molestia";
 
 export type EquipamientoHogar =
   | "ninguno"
@@ -22,7 +54,16 @@ export type EquipamientoHogar =
   | "pesas_rusas"
   | "banco"
   | "rueda_abdominal"
-  | "soga_saltar";
+  | "soga_saltar"
+  | "barra_w"
+  | "poleas"
+  | "maquina_prensa"
+  | "maquina_pecho"
+  | "maquina_espalda"
+  | "maquina_piernas"
+  | "maquina_smith"
+  | "paralelas"
+  | "anillas";
 
 export interface DiscoInventario {
   peso_kg: number;
@@ -70,6 +111,21 @@ export interface Database {
           meta_proteina_gramos: number;
           meta_agua_ml: number;
           meta_pasos_diarios: number;
+          unidad_peso?: UnidadPeso;
+          unidad_cargas_gym?: UnidadPeso;
+          objetivo_entrenamiento?: ObjetivoEntrenamiento;
+          dias_semana_preferidos?: number[];
+          minutos_por_sesion?: number;
+          molestias_zonas?: MolestiaZona[];
+          division_preferida?: DivisionPreferida;
+          musculos_prioritarios?: MusculoPrioritario[];
+          lugar_entrenamiento?: LugarEntrenamiento;
+          actividad_diaria?: ActividadDiaria;
+          ritmo_objetivo?: RitmoObjetivo;
+          dia_inicio_rutina?: number;
+          meta_carbohidratos_gramos?: number;
+          meta_grasas_gramos?: number;
+          preferencias_tablero?: Record<string, Json>;
           zona_horaria: string;
           onboarding_completado: boolean;
           creado_en: string;
@@ -93,6 +149,21 @@ export interface Database {
           meta_proteina_gramos: number;
           meta_agua_ml?: number;
           meta_pasos_diarios?: number;
+          unidad_peso?: UnidadPeso;
+          unidad_cargas_gym?: UnidadPeso;
+          objetivo_entrenamiento?: ObjetivoEntrenamiento;
+          dias_semana_preferidos?: number[];
+          minutos_por_sesion?: number;
+          molestias_zonas?: MolestiaZona[];
+          division_preferida?: DivisionPreferida;
+          musculos_prioritarios?: MusculoPrioritario[];
+          lugar_entrenamiento?: LugarEntrenamiento;
+          actividad_diaria?: ActividadDiaria;
+          ritmo_objetivo?: RitmoObjetivo;
+          dia_inicio_rutina?: number;
+          meta_carbohidratos_gramos?: number;
+          meta_grasas_gramos?: number;
+          preferencias_tablero?: Record<string, Json>;
           zona_horaria?: string;
           onboarding_completado?: boolean;
           creado_en?: string;
@@ -116,6 +187,21 @@ export interface Database {
           meta_proteina_gramos?: number;
           meta_agua_ml?: number;
           meta_pasos_diarios?: number;
+          unidad_peso?: UnidadPeso;
+          unidad_cargas_gym?: UnidadPeso;
+          objetivo_entrenamiento?: ObjetivoEntrenamiento;
+          dias_semana_preferidos?: number[];
+          minutos_por_sesion?: number;
+          molestias_zonas?: MolestiaZona[];
+          division_preferida?: DivisionPreferida;
+          musculos_prioritarios?: MusculoPrioritario[];
+          lugar_entrenamiento?: LugarEntrenamiento;
+          actividad_diaria?: ActividadDiaria;
+          ritmo_objetivo?: RitmoObjetivo;
+          dia_inicio_rutina?: number;
+          meta_carbohidratos_gramos?: number;
+          meta_grasas_gramos?: number;
+          preferencias_tablero?: Record<string, Json>;
           zona_horaria?: string;
           onboarding_completado?: boolean;
           actualizado_en?: string;
@@ -214,6 +300,7 @@ export interface Database {
           titulo: string;
           es_descanso_activo: boolean;
           recomendacion_recuperacion: string | null;
+          duracion_estimada_min?: number;
           activa: boolean;
           creado_en: string;
         };
@@ -224,6 +311,7 @@ export interface Database {
           titulo: string;
           es_descanso_activo?: boolean;
           recomendacion_recuperacion?: string | null;
+          duracion_estimada_min?: number;
           activa?: boolean;
           creado_en?: string;
         };
@@ -232,6 +320,7 @@ export interface Database {
           titulo?: string;
           es_descanso_activo?: boolean;
           recomendacion_recuperacion?: string | null;
+          duracion_estimada_min?: number;
           activa?: boolean;
         };
         Relationships: [];
@@ -258,6 +347,7 @@ export interface Database {
           descanso_segundos?: number;
         };
         Update: {
+          ejercicio_id?: string;
           orden?: number;
           series_objetivo?: number;
           repeticiones_min?: number;
@@ -274,6 +364,8 @@ export interface Database {
           iniciada_en: string;
           finalizada_en: string | null;
           notas: string | null;
+          dureza_percibida?: number | null;
+          readiness_puntaje?: number | null;
         };
         Insert: {
           id?: string;
@@ -282,10 +374,14 @@ export interface Database {
           iniciada_en?: string;
           finalizada_en?: string | null;
           notas?: string | null;
+          dureza_percibida?: number | null;
+          readiness_puntaje?: number | null;
         };
         Update: {
           finalizada_en?: string | null;
           notas?: string | null;
+          dureza_percibida?: number | null;
+          readiness_puntaje?: number | null;
         };
         Relationships: [];
       };
@@ -298,6 +394,8 @@ export interface Database {
           peso_usado_kg: number;
           repeticiones_completadas: number;
           esfuerzo_percibido: number | null;
+          rir_restante?: number | null;
+          conexion_muscular?: ConexionMuscular | null;
           registrado_en: string;
         };
         Insert: {
@@ -308,12 +406,16 @@ export interface Database {
           peso_usado_kg?: number;
           repeticiones_completadas: number;
           esfuerzo_percibido?: number | null;
+          rir_restante?: number | null;
+          conexion_muscular?: ConexionMuscular | null;
           registrado_en?: string;
         };
         Update: {
           peso_usado_kg?: number;
           repeticiones_completadas?: number;
           esfuerzo_percibido?: number | null;
+          rir_restante?: number | null;
+          conexion_muscular?: ConexionMuscular | null;
         };
         Relationships: [];
       };

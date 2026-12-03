@@ -1,5 +1,7 @@
 import type {
+  ActividadDiaria,
   NivelExperiencia,
+  RitmoObjetivo,
   SexoBiologico,
 } from "@/types/database";
 
@@ -11,14 +13,19 @@ export interface ParametrosPlanMetabolico {
   peso_objetivo_kg: number;
   nivel_experiencia: NivelExperiencia;
   dias_entrenamiento_semana: number;
+  actividad_diaria?: ActividadDiaria;
+  ritmo_objetivo?: RitmoObjetivo;
 }
 
 export interface ResultadoPlanMetabolico {
   tmb_kcal: number;
+  factor_actividad: number;
   tdee_estimado_kcal: number;
   deficit_aplicado_kcal: number;
   meta_calorias_diarias: number;
   meta_proteina_gramos: number;
+  meta_carbohidratos_gramos: number;
+  meta_grasas_gramos: number;
   meta_agua_ml: number;
   meta_pasos_diarios: number;
   peso_referencia_proteina_kg: number;
@@ -26,12 +33,10 @@ export interface ResultadoPlanMetabolico {
   recomendaciones_recuperacion: string[];
 }
 
-const FACTOR_ACTIVIDAD_POR_DIAS: Record<number, number> = {
-  3: 1.375,
-  4: 1.45,
-  5: 1.52,
-  6: 1.58,
-  7: 1.65,
+const FACTOR_POR_ACTIVIDAD_DIARIA: Record<ActividadDiaria, number> = {
+  baja: 1.35, // Trabajo remoto sedentario frente a PC
+  media: 1.48,
+  alta: 1.62,
 };
 
 export function calcularPlanMetabolico(
@@ -45,50 +50,65 @@ export function calcularPlanMetabolico(
     peso_objetivo_kg,
     nivel_experiencia,
     dias_entrenamiento_semana,
+    actividad_diaria = "baja",
+    ritmo_objetivo,
   } = params;
 
-  // Ecuacion Mifflin-St Jeor
+  // 1. TMB exacta (Mifflin-St Jeor)
   const baseSexo = sexo === "masculino" ? 5 : -161;
   const tmbKcal = Math.round(
     10 * peso_actual_kg + 6.25 * estatura_cm - 5 * edad + baseSexo,
   );
 
-  const factorActividad =
-    FACTOR_ACTIVIDAD_POR_DIAS[dias_entrenamiento_semana] ?? 1.45;
+  // 2. Factor de actividad sedentario remoto (1.35 base)
+  const factorActividad = FACTOR_POR_ACTIVIDAD_DIARIA[actividad_diaria] ?? 1.35;
   const tdeeEstimado = Math.round(tmbKcal * factorActividad);
 
-  // Deficit moderado de 400-500 kcal (450 kcal) para recomposicion sin ansiedad extrema
+  // 3. Deficit calorico: -550 kcal si peso_actual > peso_objetivo (con piso seguro 1,600 kcal)
   let deficit = 0;
-  if (peso_actual_kg - peso_objetivo_kg > 1.5) {
-    deficit = 450;
+  if (ritmo_objetivo === "ganar_musculo") {
+    deficit = -250;
+  } else if (ritmo_objetivo === "mantener") {
+    deficit = 0;
+  } else if (ritmo_objetivo === "bajar_grasa") {
+    deficit = 550;
+  } else if (peso_actual_kg > peso_objetivo_kg + 0.5) {
+    deficit = 550;
   } else if (peso_actual_kg < peso_objetivo_kg - 1.5) {
-    deficit = -250; // superavit controlado
+    deficit = -250;
   }
 
-  const pisoCalorico = sexo === "masculino" ? 1450 : 1250;
+  const pisoCalorico = 1600;
   const metaCalorias = Math.max(pisoCalorico, tdeeEstimado - deficit);
 
-  // Proteina ~1.75 g/kg sobre peso actual o peso ajustado si IMC >= 30
-  const estaturaM = estatura_cm / 100;
-  const imc = peso_actual_kg / (estaturaM * estaturaM);
+  // 4. Proteina objetivo: peso_objetivo_kg * 2.1 g/dia para preservar masa muscular
   const pesoReferencia =
-    imc >= 30 && peso_actual_kg > peso_objetivo_kg
-      ? Number(
-          (
-            peso_objetivo_kg +
-            0.4 * (peso_actual_kg - peso_objetivo_kg)
-          ).toFixed(2),
-        )
-      : peso_actual_kg;
+    peso_objetivo_kg > 0 ? peso_objetivo_kg : peso_actual_kg;
+  const metaProteina = Math.round(pesoReferencia * 2.1);
 
-  const metaProteina = Math.round(pesoReferencia * 1.75);
+  const metaGrasas = Math.min(
+    140,
+    Math.max(40, Math.round(pesoReferencia * 0.8)),
+  );
+  const kcalRestantes = Math.max(
+    200,
+    metaCalorias - metaProteina * 4 - metaGrasas * 9,
+  );
+  const metaCarbohidratos = Math.round(kcalRestantes / 4);
 
   // Hidratacion diaria en bloques de 250 ml (2,500 ml a 3,500 ml)
   const aguaCalculada = Math.round((peso_actual_kg * 32) / 250) * 250;
   const metaAguaMl = Math.min(3500, Math.max(2500, aguaCalculada));
 
-  // Pasos diarios base para combatir sedentarismo frente a la PC
-  const metaPasosDiarios = dias_entrenamiento_semana <= 4 ? 8500 : 8000;
+  // Pasos diarios base segun actividad diaria
+  let metaPasosDiarios = dias_entrenamiento_semana <= 4 ? 8500 : 8000;
+  if (actividad_diaria === "baja") {
+    metaPasosDiarios = 7500;
+  } else if (actividad_diaria === "media") {
+    metaPasosDiarios = 9000;
+  } else if (actividad_diaria === "alta") {
+    metaPasosDiarios = 11000;
+  }
 
   let advertenciaPrincipiante: string | null = null;
   if (nivel_experiencia === "principiante" && dias_entrenamiento_semana >= 6) {
@@ -104,10 +124,13 @@ export function calcularPlanMetabolico(
 
   return {
     tmb_kcal: tmbKcal,
+    factor_actividad: factorActividad,
     tdee_estimado_kcal: tdeeEstimado,
     deficit_aplicado_kcal: deficit,
     meta_calorias_diarias: metaCalorias,
     meta_proteina_gramos: metaProteina,
+    meta_carbohidratos_gramos: metaCarbohidratos,
+    meta_grasas_gramos: metaGrasas,
     meta_agua_ml: metaAguaMl,
     meta_pasos_diarios: metaPasosDiarios,
     peso_referencia_proteina_kg: pesoReferencia,
@@ -125,3 +148,13 @@ export const ML_POR_RECIPIENTE: Record<
   botella_2_5l: 2500,
   botella_3l: 3000,
 };
+
+export function resolverMlPorRecipiente(
+  tipo: "vaso" | "botella_1l" | "botella_2_5l" | "botella_3l" | "personalizado",
+  cantidadPersonalizada?: number,
+): number {
+  if (tipo === "personalizado") {
+    return Math.max(50, Math.min(5000, Math.round(cantidadPersonalizada ?? 250)));
+  }
+  return ML_POR_RECIPIENTE[tipo];
+}

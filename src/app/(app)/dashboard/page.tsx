@@ -1,31 +1,70 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Activity,
   BellRing,
+  Check,
+  CheckCircle2,
+  ChevronRight,
+  Compass,
   Droplets,
-  Dumbbell,
   Flame,
   Footprints,
   HeartPulse,
+  Lightbulb,
+  Moon,
+  Pencil,
+  Play,
+  Repeat,
   Sparkles,
+  Utensils,
 } from "lucide-react";
 import { usePwaRuntime } from "@/components/PwaRuntimeProvider";
+import { DesgloseMetasFormula } from "@/components/DesgloseMetasModal";
+import { DIAS_SEMANA_OPCIONES } from "@/lib/domain/catalogos-onboarding";
 import { GUIAS_POSTURA_OFICINA } from "@/lib/domain/catalogos-estaticos";
+
+interface RutinaItemMin {
+  id: string;
+  numero_dia: number;
+  titulo: string;
+  es_descanso_activo: boolean;
+  recomendacion_recuperacion: string | null;
+  duracion_estimada_min?: number;
+  ejercicios?: Array<{ id: string }>;
+}
+
+interface SesionResumen {
+  id: string;
+  rutina_id: string;
+  rutina_titulo: string;
+  rutina_numero_dia: number;
+  series_completadas: number;
+  duracion_min: number;
+  finalizada_en: string | null;
+}
 
 interface DashboardState {
   perfil: {
     nombre_completo: string;
+    edad?: number;
+    sexo?: "masculino" | "femenino";
+    estatura_cm?: number;
     peso_actual_kg: number;
     peso_objetivo_kg: number;
+    nivel_experiencia?: "principiante" | "intermedio" | "avanzado";
+    actividad_diaria?: "baja" | "media" | "alta";
+    ritmo_objetivo?: "bajar_grasa" | "recomposicion" | "mantener" | "ganar_musculo";
     meta_calorias_diarias: number;
     meta_proteina_gramos: number;
     meta_agua_ml: number;
     meta_pasos_diarios: number;
     dias_entrenamiento_semana: number;
+    dias_semana_preferidos?: number[];
+    minutos_por_sesion?: number;
+    dia_inicio_rutina?: number;
   } | null;
   resumen: {
     calorias_consumidas: number;
@@ -34,13 +73,10 @@ interface DashboardState {
     pausas_activas_completadas: number;
     pasos_diarios: number;
   };
-  rutinaHoy: {
-    id: string;
-    titulo: string;
-    es_descanso_activo: boolean;
-    recomendacion_recuperacion: string | null;
-    ejerciciosCount: number;
-  } | null;
+  rutinas: RutinaItemMin[];
+  entrenosCompletadosSemana: number;
+  sesionHoy: SesionResumen | null;
+  diasSinPesarse: number;
   ajustePendiente: {
     id: string;
     peso_promedio_semana_1: number;
@@ -52,6 +88,71 @@ interface DashboardState {
   } | null;
 }
 
+const TOUR_KEY = "sudofit:tour_v1_done";
+const TABLERO_KEY = "sudofit:tablero_cards_v1";
+const PREF_EVT = "sudofit-dashboard-pref";
+
+function subscribePref(cb: () => void) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(PREF_EVT, cb);
+  return () => window.removeEventListener(PREF_EVT, cb);
+}
+
+function leerTourHecho(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    return window.localStorage.getItem(TOUR_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
+
+function construirSemanaActual(): Array<{
+  isoDia: number;
+  letra: string;
+  numeroDiaMes: number;
+  esHoy: boolean;
+}> {
+  const hoy = new Date();
+  const isoHoy = hoy.getDay() === 0 ? 7 : hoy.getDay();
+  const lunes = new Date(hoy);
+  lunes.setDate(hoy.getDate() - (isoHoy - 1));
+
+  return DIAS_SEMANA_OPCIONES.map((d, idx) => {
+    const fecha = new Date(lunes);
+    fecha.setDate(lunes.getDate() + idx);
+    return {
+      isoDia: d.numero,
+      letra: d.letra,
+      numeroDiaMes: fecha.getDate(),
+      esHoy: d.numero === isoHoy,
+    };
+  });
+}
+
+const PASOS_TOUR = [
+  {
+    titulo: "Tu semana",
+    texto:
+      "Cada día se puede seleccionar. Prueba tocar otro día en la barra superior y mira cómo cambia la tarjeta de entrenamiento.",
+  },
+  {
+    titulo: "El día que elegiste",
+    texto:
+      "Aquí ves el entreno que te toca hoy, lo que completaste o un consejo de descanso. Toca Empezar para entrenar guiado.",
+  },
+  {
+    titulo: "Cargar rápido (+)",
+    texto:
+      "Usa el botón central + en móvil (o el menú lateral) para anotar comidas, hidratación, peso o alarmas en segundos.",
+  },
+  {
+    titulo: "Todo lo demás",
+    texto:
+      "En Rutina editas ejercicios y series; en Progreso ves tu mapa muscular semanal; y en Perfil ajustas tu meta y equipo.",
+  },
+];
+
 export default function DashboardPage() {
   const router = useRouter();
   const {
@@ -61,18 +162,38 @@ export default function DashboardPage() {
     escritorioActivo,
     toggleEscritorio,
   } = usePwaRuntime();
+
+  const tourHecho = useSyncExternalStore(
+    subscribePref,
+    leerTourHecho,
+    () => true,
+  );
+  const [pasoTour, setPasoTour] = useState(0);
   const [cargando, setCargando] = useState(true);
   const [state, setState] = useState<DashboardState | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [editandoTablero, setEditandoTablero] = useState(false);
+  const [ocultosTablero, setOcultosTablero] = useState<string[]>([]);
+
+  const semanaActual = useMemo(() => construirSemanaActual(), []);
+  const isoHoy = semanaActual.find((d) => d.esHoy)?.isoDia ?? 1;
+  const [diaSeleccionado, setDiaSeleccionado] = useState<number>(isoHoy);
 
   const cargarTodo = useCallback(async () => {
     try {
-      const [perfilRes, nutriRes, rutinasRes, tdeeRes] = await Promise.all([
-        fetch("/api/private/perfil", { credentials: "include" }),
-        fetch("/api/private/nutricion/resumen", { credentials: "include" }),
-        fetch("/api/private/entrenamiento/rutinas", { credentials: "include" }),
-        fetch("/api/private/tdee/evaluar", { credentials: "include" }),
-      ]);
+      const [perfilRes, nutriRes, rutinasRes, sesionesRes, metricasRes, tdeeRes] =
+        await Promise.all([
+          fetch("/api/private/perfil", { credentials: "include" }),
+          fetch("/api/private/nutricion/resumen", { credentials: "include" }),
+          fetch("/api/private/entrenamiento/rutinas", {
+            credentials: "include",
+          }),
+          fetch("/api/private/entrenamiento/sesiones", {
+            credentials: "include",
+          }),
+          fetch("/api/private/progreso/metricas", { credentials: "include" }),
+          fetch("/api/private/tdee/evaluar", { credentials: "include" }),
+        ]);
 
       const perfilJson = await perfilRes.json();
       if (perfilJson.onboarding_requerido) {
@@ -82,12 +203,25 @@ export default function DashboardPage() {
 
       const nutriJson = nutriRes.ok ? await nutriRes.json() : null;
       const rutinasJson = rutinasRes.ok ? await rutinasRes.json() : null;
+      const sesionesJson = sesionesRes.ok ? await sesionesRes.json() : null;
+      const metricasJson = metricasRes.ok ? await metricasRes.json() : null;
       const tdeeJson = tdeeRes.ok ? await tdeeRes.json() : null;
 
-      const rutinas = rutinasJson?.rutinas ?? [];
-      const diaSemana = new Date().getDay() === 0 ? 7 : new Date().getDay();
-      const seleccionada =
-        rutinas[(diaSemana - 1) % Math.max(1, rutinas.length)] ?? null;
+      try {
+        const rawOcultos = window.localStorage.getItem(TABLERO_KEY);
+        if (rawOcultos) setOcultosTablero(JSON.parse(rawOcultos));
+      } catch {
+        // Ignorar
+      }
+
+      const listaMetricas = metricasJson?.metricas ?? [];
+      const ultimaMetricaFecha =
+        listaMetricas.length > 0 ? listaMetricas[0].fecha_registro : null;
+      const diasSinPesarseCalc = ultimaMetricaFecha
+        ? Math.floor(
+            (Date.now() - new Date(ultimaMetricaFecha).getTime()) / 86400000,
+          )
+        : 7;
 
       setState({
         perfil: perfilJson.perfil,
@@ -98,16 +232,11 @@ export default function DashboardPage() {
           pausas_activas_completadas: 0,
           pasos_diarios: 0,
         },
-        rutinaHoy: seleccionada
-          ? {
-              id: seleccionada.id,
-              titulo: seleccionada.titulo,
-              es_descanso_activo: seleccionada.es_descanso_activo,
-              recomendacion_recuperacion:
-                seleccionada.recomendacion_recuperacion,
-              ejerciciosCount: seleccionada.ejercicios?.length ?? 0,
-            }
-          : null,
+        rutinas: rutinasJson?.rutinas ?? [],
+        entrenosCompletadosSemana:
+          sesionesJson?.entrenos_completados_semana ?? 0,
+        sesionHoy: sesionesJson?.sesion_hoy_completada ?? null,
+        diasSinPesarse: diasSinPesarseCalc,
         ajustePendiente: tdeeJson?.ajuste_pendiente ?? null,
       });
     } finally {
@@ -118,6 +247,29 @@ export default function DashboardPage() {
   useEffect(() => {
     void cargarTodo();
   }, [cargarTodo]);
+
+  const cerrarTour = () => {
+    try {
+      window.localStorage.setItem(TOUR_KEY, "1");
+      window.dispatchEvent(new Event(PREF_EVT));
+    } catch {
+      // Ignorar
+    }
+  };
+
+  const toggleTarjetaTablero = (id: string) => {
+    setOcultosTablero((prev) => {
+      const next = prev.includes(id)
+        ? prev.filter((x) => x !== id)
+        : [...prev, id];
+      try {
+        window.localStorage.setItem(TABLERO_KEY, JSON.stringify(next));
+      } catch {
+        // Ignorar
+      }
+      return next;
+    });
+  };
 
   const sumarAguaRapida = async (
     tipo: "vaso" | "botella_1l" | "botella_2_5l",
@@ -164,18 +316,49 @@ export default function DashboardPage() {
 
   if (cargando || !state?.perfil) {
     return (
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-8 text-center text-sm text-zinc-400">
-        Cargando tu panel diario...
+      <div className="space-y-4">
+        <div className="h-20 animate-pulse rounded-3xl bg-zinc-900" />
+        <div className="h-44 animate-pulse rounded-3xl bg-zinc-900" />
+        <div className="h-32 animate-pulse rounded-3xl bg-zinc-900" />
       </div>
     );
   }
 
-  const { perfil, resumen, rutinaHoy, ajustePendiente } = state;
+  const { perfil, resumen, rutinas, entrenosCompletadosSemana, sesionHoy, diasSinPesarse, ajustePendiente } =
+    state;
+
+  const diasPreferidos =
+    perfil.dias_semana_preferidos && perfil.dias_semana_preferidos.length > 0
+      ? [...perfil.dias_semana_preferidos].sort((a, b) => a - b)
+      : Array.from(
+          { length: perfil.dias_entrenamiento_semana },
+          (_, idx) => idx + 1,
+        );
+
+  // Asignar cada dia elegido de la semana a la rutina correspondiente
+  const esDiaEntrenoSeleccionado = diasPreferidos.includes(diaSeleccionado);
+  const idxEnSemana = diasPreferidos.indexOf(diaSeleccionado);
+  const rutinaSeleccionada =
+    esDiaEntrenoSeleccionado && rutinas.length > 0
+      ? rutinas[idxEnSemana % rutinas.length]
+      : null;
+  const esHoySeleccionado = diaSeleccionado === isoHoy;
+
+  const fechaTexto = new Date().toLocaleDateString("es-PE", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+
+  const metaEntrenos = perfil.dias_entrenamiento_semana || diasPreferidos.length;
+  const faltanEntrenos = Math.max(0, metaEntrenos - entrenosCompletadosSemana);
+  const pctRacha = Math.min(
+    100,
+    Math.round((entrenosCompletadosSemana / Math.max(1, metaEntrenos)) * 100),
+  );
   const pctKcal = Math.min(
     100,
-    Math.round(
-      (resumen.calorias_consumidas / perfil.meta_calorias_diarias) * 100,
-    ),
+    Math.round((resumen.calorias_consumidas / perfil.meta_calorias_diarias) * 100),
   );
   const pctProt = Math.min(
     100,
@@ -188,46 +371,135 @@ export default function DashboardPage() {
     Math.round((resumen.agua_consumida_ml / perfil.meta_agua_ml) * 100),
   );
 
+  const opcionDiaMeta = DIAS_SEMANA_OPCIONES.find(
+    (d) => d.numero === diaSeleccionado,
+  );
+  const diaMesSel = semanaActual.find(
+    (d) => d.isoDia === diaSeleccionado,
+  )?.numeroDiaMes;
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+      {/* Saludo superior */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-zinc-50">
-            Hola, {perfil.nombre_completo.split(" ")[0]}
-          </h1>
-          <p className="text-sm text-zinc-400">
-            Peso actual: {perfil.peso_actual_kg} kg · Meta:{" "}
-            {perfil.peso_objetivo_kg} kg · Catalogo cacheado:{" "}
-            {catalogoEstado.listo
-              ? `${catalogoEstado.total} ejercicios (${catalogoEstado.desdeCache ? "IndexedDB" : "Actualizado"})`
-              : "Sincronizando..."}
+          <p className="text-[11px] font-extrabold tracking-widest text-emerald-400 uppercase">
+            {fechaTexto}
           </p>
+          <h1 className="mt-0.5 text-3xl font-black tracking-tight text-zinc-50 uppercase">
+            Buen día, {perfil.nombre_completo.split(" ")[0]}
+          </h1>
         </div>
 
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={toggleEscritorio}
-            className={`min-h-[44px] rounded-xl border px-4 text-xs font-semibold transition ${
+            className={`min-h-[40px] rounded-full border px-3.5 text-xs font-semibold transition ${
               escritorioActivo
                 ? "border-emerald-500 bg-emerald-500/15 text-emerald-300"
-                : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
+                : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
             }`}
           >
-            {escritorioActivo
-              ? "Pausas PC Activas"
-              : "Activar Temporizador PC"}
+            {escritorioActivo ? "Pausas PC Activas" : "Temporizador PC"}
           </button>
           <button
             type="button"
             onClick={() => dispararAlarmaPrueba()}
-            className="flex min-h-[44px] items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
+            className="flex min-h-[40px] items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900 px-3.5 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
           >
-            <BellRing className="h-4 w-4 text-emerald-400" />
+            <BellRing className="h-3.5 w-3.5 text-emerald-400" />
             Probar Alarma
           </button>
         </div>
       </div>
+
+      {/* Tira semanal interactiva L..D */}
+      <section
+        aria-label="Calendario de esta semana"
+        className="grid grid-cols-7 gap-1.5 rounded-3xl border border-zinc-800 bg-zinc-900/60 p-2.5"
+      >
+        {semanaActual.map((d) => {
+          const esEntreno = diasPreferidos.includes(d.isoDia);
+          const seleccionado = d.isoDia === diaSeleccionado;
+          return (
+            <button
+              key={d.isoDia}
+              type="button"
+              onClick={() => setDiaSeleccionado(d.isoDia)}
+              className="flex flex-col items-center gap-1 py-1"
+            >
+              <span
+                className={`text-[10px] font-bold ${
+                  seleccionado || d.esHoy
+                    ? "text-emerald-400"
+                    : "text-zinc-500"
+                }`}
+              >
+                {d.letra}
+              </span>
+              <span
+                className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-black transition ${
+                  d.esHoy && seleccionado
+                    ? "bg-emerald-500 text-zinc-950 ring-2 ring-emerald-400/50"
+                    : seleccionado
+                      ? "border-2 border-emerald-400 bg-zinc-800 text-zinc-50"
+                      : d.esHoy
+                        ? "bg-emerald-500/20 text-emerald-300"
+                        : "bg-zinc-950/60 text-zinc-300 hover:bg-zinc-800"
+                }`}
+              >
+                {d.numeroDiaMes}
+              </span>
+              <span
+                className={`h-1 w-1 rounded-full ${
+                  esEntreno ? "bg-emerald-400" : "bg-transparent"
+                }`}
+              />
+            </button>
+          );
+        })}
+      </section>
+
+      {/* Tour Guiado de 4 Pasos (solo primera vez) */}
+      {!tourHecho && (
+        <div className="rounded-3xl border border-emerald-500/40 bg-zinc-900/95 p-5 shadow-xl shadow-emerald-500/10 space-y-3">
+          <div className="flex items-center justify-between text-[11px] font-extrabold text-emerald-400 uppercase">
+            <span className="inline-flex items-center gap-1.5">
+              <Compass className="h-3.5 w-3.5" />
+              Paso {pasoTour + 1} de {PASOS_TOUR.length}
+            </span>
+            <button
+              type="button"
+              onClick={cerrarTour}
+              className="text-zinc-400 hover:text-zinc-100"
+            >
+              Saltear
+            </button>
+          </div>
+          <h2 className="text-lg font-black text-zinc-50 uppercase">
+            {PASOS_TOUR[pasoTour].titulo}
+          </h2>
+          <p className="text-xs leading-relaxed text-zinc-300">
+            {PASOS_TOUR[pasoTour].texto}
+          </p>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                if (pasoTour + 1 < PASOS_TOUR.length) {
+                  setPasoTour((p) => p + 1);
+                } else {
+                  cerrarTour();
+                }
+              }}
+              className="min-h-[38px] rounded-full bg-emerald-500 px-5 text-xs font-black text-zinc-950 transition hover:bg-emerald-400"
+            >
+              {pasoTour + 1 < PASOS_TOUR.length ? "Siguiente" : "Listo"}
+            </button>
+          </div>
+        </div>
+      )}
 
       {feedback && (
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm font-medium text-emerald-300">
@@ -235,7 +507,99 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Notificacion inteligente de TDEE cada 14 dias (RF-05) */}
+      {/* Tarjeta Hero Dinamica (4 estados segun dia seleccionado) */}
+      {esHoySeleccionado && sesionHoy ? (
+        <section className="rounded-3xl border border-emerald-500/40 bg-zinc-900/80 p-6 space-y-4">
+          <div className="inline-flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-emerald-400 uppercase">
+            <Check className="h-4 w-4" />
+            Hoy · Entrenaste
+          </div>
+          <h2 className="text-2xl font-black text-zinc-50 uppercase">
+            {sesionHoy.rutina_titulo}
+          </h2>
+          <div className="flex items-center gap-6">
+            <div>
+              <p className="text-2xl font-black text-zinc-50">
+                {sesionHoy.series_completadas}
+              </p>
+              <p className="text-xs text-zinc-400">series anotadas</p>
+            </div>
+            <div>
+              <p className="text-2xl font-black text-zinc-50">
+                {sesionHoy.duracion_min}
+              </p>
+              <p className="text-xs text-zinc-400">minutos</p>
+            </div>
+          </div>
+          <Link
+            href="/progreso"
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-zinc-700 bg-zinc-950/70 px-4 text-xs font-bold text-zinc-100 hover:border-emerald-500/60"
+          >
+            Ver el detalle <ChevronRight className="h-3.5 w-3.5" />
+          </Link>
+        </section>
+      ) : !rutinaSeleccionada || rutinaSeleccionada.es_descanso_activo ? (
+        <section className="rounded-3xl border border-zinc-800 bg-zinc-900/75 p-6 space-y-3">
+          <p className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-zinc-400 uppercase">
+            <Moon className="h-3.5 w-3.5 text-emerald-400" />
+            {opcionDiaMeta?.nombre} {diaMesSel} · Descanso
+          </p>
+          <h2 className="text-2xl font-black text-zinc-50 uppercase">
+            Día de descanso
+          </h2>
+          <p className="text-sm text-zinc-300">
+            {rutinaSeleccionada?.recomendacion_recuperacion ??
+              "Camina un rato o haz movilidad suave: ayuda a recuperarte sin fatigarte."}
+          </p>
+          <div className="pt-1">
+            <Link
+              href="/entrenar"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-zinc-700 px-4 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
+            >
+              <Repeat className="h-3.5 w-3.5" />
+              Entrenar otro día igual
+            </Link>
+          </div>
+        </section>
+      ) : (
+        <section className="rounded-3xl bg-emerald-500 p-6 text-zinc-950 shadow-lg shadow-emerald-500/15 space-y-4">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-950/15 px-3 py-1 text-[11px] font-extrabold uppercase">
+            •{" "}
+            {esHoySeleccionado
+              ? "Te toca hoy"
+              : `${opcionDiaMeta?.nombre} ${diaMesSel}`}
+          </span>
+          <div>
+            <h2 className="text-2xl leading-tight font-black uppercase">
+              {rutinaSeleccionada.titulo}
+            </h2>
+            <p className="mt-1 text-xs font-bold text-zinc-900">
+              {rutinaSeleccionada.duracion_estimada_min ??
+                perfil.minutos_por_sesion ??
+                45}{" "}
+              min · {rutinaSeleccionada.ejercicios?.length ?? 0} ejerc.
+            </p>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Link
+              href={`/entrenar?dia=${rutinaSeleccionada.numero_dia}`}
+              className="flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-zinc-950 px-5 text-sm font-black text-emerald-400 uppercase transition hover:bg-zinc-900"
+            >
+              <Play className="h-4 w-4 fill-current" />
+              {esHoySeleccionado ? "Empezar" : "Ver día"}
+            </Link>
+            <Link
+              href="/entrenar"
+              className="flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-zinc-950/30 bg-zinc-950/10 px-5 text-xs font-bold text-zinc-950 transition hover:bg-zinc-950/20"
+            >
+              <Repeat className="h-3.5 w-3.5" />
+              {esHoySeleccionado ? "Otro entreno" : "Cambiar entreno"}
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {/* Notificacion inteligente de TDEE cada 14 dias */}
       {ajustePendiente && (
         <section className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-5">
           <div className="flex items-start gap-3">
@@ -245,17 +609,16 @@ export default function DashboardPage() {
                 Evaluacion automatica TDEE (14 dias)
               </h2>
               <p className="text-sm text-amber-100/90">
-                Tu adherencia fue de{" "}
+                Adherencia{" "}
                 <strong>{ajustePendiente.adherencia_porcentaje}%</strong> (S1:{" "}
                 {ajustePendiente.peso_promedio_semana_1} kg → S2:{" "}
-                {ajustePendiente.peso_promedio_semana_2} kg). Para mantener el
-                ritmo de perdida, elige un ajuste en 1 clic:
+                {ajustePendiente.peso_promedio_semana_2} kg). Elige ajuste:
               </p>
               <div className="flex flex-wrap gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => void responderTdee("reducir_calorias")}
-                  className="min-h-[44px] rounded-xl bg-amber-400 px-4 text-xs font-bold text-zinc-950 hover:bg-amber-300"
+                  className="min-h-[42px] rounded-xl bg-amber-400 px-4 text-xs font-bold text-zinc-950 hover:bg-amber-300"
                 >
                   Reducir a {ajustePendiente.calorias_sugeridas} kcal (-100)
                 </button>
@@ -263,7 +626,7 @@ export default function DashboardPage() {
                   <button
                     type="button"
                     onClick={() => void responderTdee("aumentar_pasos")}
-                    className="min-h-[44px] rounded-xl border border-amber-400/50 bg-zinc-950/60 px-4 text-xs font-semibold text-amber-200 hover:bg-zinc-900"
+                    className="min-h-[42px] rounded-xl border border-amber-400/50 bg-zinc-950/60 px-4 text-xs font-semibold text-amber-200"
                   >
                     Subir a{" "}
                     {ajustePendiente.pasos_sugeridos.toLocaleString("es-PE")}{" "}
@@ -273,7 +636,7 @@ export default function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => void responderTdee("mantener")}
-                  className="min-h-[44px] rounded-xl border border-zinc-700 px-4 text-xs font-medium text-zinc-300 hover:bg-zinc-900"
+                  className="min-h-[42px] rounded-xl border border-zinc-700 px-4 text-xs font-medium text-zinc-300"
                 >
                   Mantener actual
                 </button>
@@ -283,161 +646,234 @@ export default function DashboardPage() {
         </section>
       )}
 
-      {/* Tarjetas de metas diarias */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-          <div className="flex items-center justify-between text-xs text-zinc-400">
-            <span>Calorias hoy</span>
-            <Flame className="h-4 w-4 text-orange-400" />
-          </div>
-          <p className="mt-2 text-2xl font-bold text-zinc-50">
-            {resumen.calorias_consumidas}{" "}
-            <span className="text-sm font-normal text-zinc-400">
-              / {perfil.meta_calorias_diarias} kcal
-            </span>
-          </p>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-zinc-800">
-            <div
-              className="h-full bg-orange-400 transition-all"
-              style={{ width: `${pctKcal}%` }}
-            />
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-          <div className="flex items-center justify-between text-xs text-zinc-400">
-            <span>Proteina (saciedad)</span>
-            <Activity className="h-4 w-4 text-emerald-400" />
-          </div>
-          <p className="mt-2 text-2xl font-bold text-zinc-50">
-            {resumen.proteina_consumida_gramos}{" "}
-            <span className="text-sm font-normal text-zinc-400">
-              / {perfil.meta_proteina_gramos} g
-            </span>
-          </p>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-zinc-800">
-            <div
-              className="h-full bg-emerald-500 transition-all"
-              style={{ width: `${pctProt}%` }}
-            />
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-          <div className="flex items-center justify-between text-xs text-zinc-400">
-            <span>Hidratacion</span>
-            <Droplets className="h-4 w-4 text-sky-400" />
-          </div>
-          <p className="mt-2 text-2xl font-bold text-zinc-50">
-            {resumen.agua_consumida_ml}{" "}
-            <span className="text-sm font-normal text-zinc-400">
-              / {perfil.meta_agua_ml} ml
-            </span>
-          </p>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-zinc-800">
-            <div
-              className="h-full bg-sky-400 transition-all"
-              style={{ width: `${pctAgua}%` }}
-            />
-          </div>
-          <div className="mt-3 flex gap-2">
-            <button
-              type="button"
-              onClick={() => void sumarAguaRapida("vaso", 250)}
-              className="min-h-[36px] flex-1 rounded-lg bg-sky-500/15 text-xs font-semibold text-sky-300 hover:bg-sky-500/25"
-            >
-              +250 ml
-            </button>
-            <button
-              type="button"
-              onClick={() => void sumarAguaRapida("botella_1l", 1000)}
-              className="min-h-[36px] flex-1 rounded-lg bg-sky-500/15 text-xs font-semibold text-sky-300 hover:bg-sky-500/25"
-            >
-              +1 L
-            </button>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-          <div className="flex items-center justify-between text-xs text-zinc-400">
-            <span>Anti-Sedentarismo</span>
-            <Footprints className="h-4 w-4 text-violet-400" />
-          </div>
-          <p className="mt-2 text-2xl font-bold text-zinc-50">
-            {resumen.pausas_activas_completadas}{" "}
-            <span className="text-sm font-normal text-zinc-400">pausas</span>
-          </p>
-          <p className="mt-1 text-xs text-zinc-400">
-            Pasos hoy: {resumen.pasos_diarios.toLocaleString("es-PE")} /{" "}
-            {perfil.meta_pasos_diarios.toLocaleString("es-PE")}
-          </p>
-          <Link
-            href="/alarmas"
-            className="mt-3 inline-flex min-h-[36px] items-center text-xs font-semibold text-violet-300 hover:underline"
+      {/* TU TABLERO personalizable */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-extrabold tracking-wider text-zinc-400 uppercase">
+            Tu tablero
+          </h2>
+          <button
+            type="button"
+            onClick={() => setEditandoTablero((v) => !v)}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-400 hover:text-emerald-400"
           >
-            Configurar alarmas y pasos →
-          </Link>
-        </div>
-      </section>
-
-      {/* Rutina de hoy y guias posturales */}
-      <section className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6">
-          <div className="flex items-center gap-2 text-emerald-400">
-            <Dumbbell className="h-5 w-5" />
-            <h2 className="text-base font-bold text-zinc-50">
-              Rutina Sugerida de Hoy
-            </h2>
-          </div>
-          {rutinaHoy ? (
-            <div className="mt-3 space-y-3">
-              <p className="text-lg font-semibold text-zinc-100">
-                {rutinaHoy.titulo}
-              </p>
-              <p className="text-sm text-zinc-400">
-                {rutinaHoy.es_descanso_activo
-                  ? rutinaHoy.recomendacion_recuperacion
-                  : `${rutinaHoy.ejerciciosCount} ejercicios adaptados a tu equipo en casa.`}
-              </p>
-              <Link
-                href="/entrenar"
-                className="inline-flex min-h-[46px] items-center justify-center rounded-xl bg-emerald-500 px-5 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400"
-              >
-                {rutinaHoy.es_descanso_activo
-                  ? "Ver guia de recuperacion"
-                  : "Iniciar entrenamiento"}
-              </Link>
-            </div>
-          ) : (
-            <p className="mt-3 text-sm text-zinc-400">
-              Aun no tienes rutinas activas. Configura tu equipamiento en Perfil
-              y Equipo.
-            </p>
-          )}
+            <Pencil className="h-3.5 w-3.5" />
+            {editandoTablero ? "Listo" : "Editar"}
+          </button>
         </div>
 
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6">
-          <div className="flex items-center gap-2 text-sky-400">
-            <HeartPulse className="h-5 w-5" />
-            <h2 className="text-base font-bold text-zinc-50">
-              Recuperacion Postural y Masaje Miofascial (Oficina)
-            </h2>
+        {editandoTablero && (
+          <div className="flex flex-wrap gap-2 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-3">
+            {[
+              { id: "consejo", label: "Consejo del día" },
+              { id: "racha", label: "Semana y racha" },
+              { id: "comida", label: "Comida e hidratación" },
+              { id: "postura", label: "Pausas PC y pasos" },
+            ].map((card) => {
+              const visible = !ocultosTablero.includes(card.id);
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  onClick={() => toggleTarjetaTablero(card.id)}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-bold ${
+                    visible
+                      ? "border-emerald-500 bg-emerald-500/15 text-emerald-300"
+                      : "border-zinc-700 text-zinc-500"
+                  }`}
+                >
+                  {visible ? "✓ " : "+ "}
+                  {card.label}
+                </button>
+              );
+            })}
           </div>
-          <div className="mt-3 space-y-2.5">
-            {GUIAS_POSTURA_OFICINA.map((guia) => (
-              <div
-                key={guia.zona}
-                className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3"
-              >
-                <p className="text-xs font-semibold text-zinc-200">
-                  {guia.zona} ({guia.duracion_min} min)
+        )}
+
+        <div className="grid gap-3.5 md:grid-cols-2">
+          {/* Consejo del dia */}
+          {!ocultosTablero.includes("consejo") && (
+            <Link
+              href="/progreso?tab=cuerpo"
+              className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/65 p-4 transition hover:border-zinc-700"
+            >
+              <div className="space-y-1">
+                <p className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-emerald-400 uppercase">
+                  <Lightbulb className="h-3.5 w-3.5" />
+                  Consejo del día
                 </p>
-                <p className="mt-0.5 text-xs text-zinc-400">
-                  {guia.indicacion}
+                <p className="text-xs leading-relaxed text-zinc-200">
+                  {diasSinPesarse >= 7
+                    ? "Hace días que no te pesas. Mañana en ayunas y después del baño: así se ve la tendencia real."
+                    : `Catálogo offline listo (${catalogoEstado.total} ejercicios). Anota cada serie para que SudoFit ajuste tus cargas.`}
                 </p>
               </div>
-            ))}
-          </div>
+              <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
+            </Link>
+          )}
+
+          {/* Semana y racha */}
+          {!ocultosTablero.includes("racha") && (
+            <Link
+              href="/progreso"
+              className="flex items-center justify-between gap-4 rounded-2xl border border-zinc-800 bg-zinc-900/65 p-4 transition hover:border-zinc-700"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-4 border-emerald-500/25 bg-zinc-950 text-sm font-black text-emerald-400">
+                  {entrenosCompletadosSemana}/{metaEntrenos}
+                </div>
+                <div>
+                  <p className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-400 uppercase">
+                    <Flame className="h-3.5 w-3.5" />
+                    Semana y racha ({pctRacha}%)
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold text-zinc-100">
+                    {faltanEntrenos === 0
+                      ? "¡Semana cumplida!"
+                      : `Te faltan ${faltanEntrenos} entrenos para cumplir.`}
+                  </p>
+                  <p className="text-xs text-zinc-400">
+                    Cumple la semana para sostener tu racha.
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
+            </Link>
+          )}
+
+          {/* Comida de hoy + hidratacion */}
+          {!ocultosTablero.includes("comida") && (
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/65 p-4 space-y-3 md:col-span-2">
+              <div className="flex items-center justify-between">
+                <p className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-amber-400 uppercase">
+                  <Utensils className="h-3.5 w-3.5" />
+                  Comida e hidratación de hoy
+                </p>
+                <Link
+                  href="/nutricion"
+                  className="text-xs font-semibold text-emerald-400 hover:underline"
+                >
+                  Abrir Nutrición →
+                </Link>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl bg-zinc-950/70 p-3">
+                  <p className="text-xs text-zinc-400">Calorías</p>
+                  <p className="text-lg font-black text-zinc-50">
+                    {resumen.calorias_consumidas}{" "}
+                    <span className="text-xs font-normal text-zinc-500">
+                      / {perfil.meta_calorias_diarias}
+                    </span>
+                  </p>
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-zinc-800">
+                    <div
+                      className="h-full bg-orange-400"
+                      style={{ width: `${pctKcal}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-zinc-950/70 p-3">
+                  <p className="text-xs text-zinc-400">Proteína</p>
+                  <p className="text-lg font-black text-zinc-50">
+                    {resumen.proteina_consumida_gramos} g{" "}
+                    <span className="text-xs font-normal text-zinc-500">
+                      / {perfil.meta_proteina_gramos} g
+                    </span>
+                  </p>
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-zinc-800">
+                    <div
+                      className="h-full bg-emerald-500"
+                      style={{ width: `${pctProt}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-zinc-950/70 p-3 space-y-2">
+                  <div className="flex items-center justify-between text-xs text-zinc-400">
+                    <span>Agua</span>
+                    <Droplets className="h-3.5 w-3.5 text-sky-400" />
+                  </div>
+                  <p className="text-lg font-black text-zinc-50">
+                    {resumen.agua_consumida_ml} ml{" "}
+                    <span className="text-xs font-normal text-zinc-500">
+                      / {perfil.meta_agua_ml}
+                    </span>
+                  </p>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+                    <div
+                      className="h-full bg-sky-400"
+                      style={{ width: `${pctAgua}%` }}
+                    />
+                  </div>
+                  <div className="flex gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => void sumarAguaRapida("vaso", 250)}
+                      className="rounded-lg border border-zinc-700 px-2 py-1 text-[11px] font-semibold text-zinc-200 hover:bg-zinc-800"
+                    >
+                      +250 ml
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void sumarAguaRapida("botella_1l", 1000)}
+                      className="rounded-lg border border-zinc-700 px-2 py-1 text-[11px] font-semibold text-zinc-200 hover:bg-zinc-800"
+                    >
+                      +1 L
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {perfil.edad && perfil.estatura_cm && perfil.sexo && (
+                <DesgloseMetasFormula
+                  edad={perfil.edad}
+                  sexo={perfil.sexo}
+                  estaturaCm={perfil.estatura_cm}
+                  pesoActualKg={perfil.peso_actual_kg}
+                  pesoObjetivoKg={perfil.peso_objetivo_kg}
+                  nivelExperiencia={perfil.nivel_experiencia ?? "principiante"}
+                  diasSemana={perfil.dias_entrenamiento_semana}
+                  actividadDiaria={perfil.actividad_diaria ?? "baja"}
+                  ritmoObjetivo={perfil.ritmo_objetivo}
+                />
+              )}
+            </div>
+          )}
+
+          {/* Postura, pasos y pausas PC */}
+          {!ocultosTablero.includes("postura") && (
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/65 p-4 space-y-3 md:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-emerald-400 uppercase">
+                  <HeartPulse className="h-3.5 w-3.5" />
+                  Sedentarismo y postura ({resumen.pausas_activas_completadas}{" "}
+                  pausas)
+                </p>
+                <span className="inline-flex items-center gap-1 text-xs text-zinc-400">
+                  <Footprints className="h-3.5 w-3.5 text-emerald-400" />
+                  {resumen.pasos_diarios} / {perfil.meta_pasos_diarios} pasos
+                </span>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {GUIAS_POSTURA_OFICINA.slice(0, 2).map((guia) => (
+                  <div
+                    key={guia.zona}
+                    className="flex items-start gap-2 rounded-xl bg-zinc-950/60 p-3 text-xs"
+                  >
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                    <div>
+                      <p className="font-bold text-zinc-200">
+                        {guia.zona} ({guia.duracion_min} min)
+                      </p>
+                      <p className="text-zinc-400">{guia.indicacion}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </section>
     </div>
