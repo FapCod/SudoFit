@@ -42,7 +42,7 @@ self.addEventListener("message", (event) => {
 
   const options = {
     body: payload.options?.body || "Hora de pararte 5 min y tomar agua",
-    icon: payload.options?.icon || "/favicon.ico",
+    icon: payload.options?.icon || "/icon-192.png",
     tag: payload.options?.tag || "sudofit-pausa-activa",
     requireInteraction: true,
     actions: [
@@ -91,7 +91,7 @@ self.addEventListener("notificationclick", (event) => {
         setTimeout(() => {
           self.registration.showNotification("SudoFit — Recordatorio Pospuesto", {
             body: "Tu pausa activa pospuesta de 10 minutos esta lista.",
-            icon: "/favicon.ico",
+            icon: "/icon-192.png",
             tag: "sudofit-pausa-pospuesta",
           });
         }, 10 * 60 * 1000);

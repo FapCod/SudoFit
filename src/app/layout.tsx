@@ -20,6 +20,10 @@ export const metadata: Metadata = {
   description:
     "Plataforma web progresiva multiusuario para entrenamiento adaptativo en casa, control de saciedad, hidratacion y pausas activas.",
   manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/icon.png",
+    apple: "/apple-touch-icon.png",
+  },
 };
 
 export const viewport: Viewport = {

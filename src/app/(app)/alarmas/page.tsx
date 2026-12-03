@@ -245,9 +245,9 @@ export default function AlarmasPage() {
   const secs = escritorioSegundosRestantes % 60;
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 max-w-full space-y-6 overflow-x-hidden">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold text-zinc-50">
             Alarmas Internas y Pausas Activas
           </h1>
@@ -257,14 +257,16 @@ export default function AlarmasPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:shrink-0">
           <button
             type="button"
             onClick={() => setModalSonido({ tipo: "global" })}
             className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
           >
-            <Music className="h-4 w-4 text-emerald-400" />
-            Cambiar tonos ({nombreTono(prefsSonido.predeterminado)})
+            <Music className="h-4 w-4 shrink-0 text-emerald-400" />
+            <span className="truncate">
+              Cambiar tonos ({nombreTono(prefsSonido.predeterminado)})
+            </span>
           </button>
           <button
             type="button"
@@ -273,7 +275,7 @@ export default function AlarmasPage() {
             }
             className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-zinc-950 hover:bg-emerald-400"
           >
-            <BellRing className="h-4 w-4" />
+            <BellRing className="h-4 w-4 shrink-0" />
             Probar alarma
           </button>
         </div>
@@ -291,22 +293,22 @@ export default function AlarmasPage() {
       )}
 
       {/* Permisos PWA + Temporizador ciclico de escritorio */}
-      <section className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+      <section className="grid min-w-0 gap-4 lg:grid-cols-2">
+        <div className="min-w-0 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4 sm:p-5">
           <h2 className="text-base font-semibold text-zinc-100">
             Temporizador Ciclico de Escritorio (PC)
           </h2>
           <p className="mt-1 text-xs text-zinc-400">
             Recuerda pararte cada 45 o 60 minutos mientras trabajas sentado.
           </p>
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <div className="flex gap-2">
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="grid grid-cols-2 gap-2 sm:flex">
               {([45, 60] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
                   onClick={() => cambiarIntervaloEscritorio(m)}
-                  className={`min-h-[44px] rounded-xl border px-4 text-sm font-semibold ${
+                  className={`min-h-[44px] rounded-xl border px-3 text-sm font-semibold ${
                     escritorioIntervaloMin === m
                       ? "border-emerald-500 bg-emerald-500/15 text-emerald-300"
                       : "border-zinc-700 bg-zinc-950 text-zinc-400"
@@ -319,7 +321,7 @@ export default function AlarmasPage() {
             <button
               type="button"
               onClick={toggleEscritorio}
-              className={`min-h-[44px] flex-1 rounded-xl px-4 text-sm font-semibold ${
+              className={`min-h-[44px] w-full flex-1 rounded-xl px-4 text-sm font-semibold sm:w-auto ${
                 escritorioActivo
                   ? "bg-rose-500/20 text-rose-300 hover:bg-rose-500/30"
                   : "bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
@@ -332,7 +334,7 @@ export default function AlarmasPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+        <div className="min-w-0 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4 sm:p-5">
           <h2 className="text-base font-semibold text-zinc-100">
             Notificaciones del Navegador y Pasos Diarios
           </h2>
@@ -351,8 +353,8 @@ export default function AlarmasPage() {
             )}
           </div>
 
-          <form onSubmit={guardarPasos} className="mt-4 flex gap-2">
-            <div className="relative flex-1">
+          <form onSubmit={guardarPasos} className="mt-4 flex flex-col gap-2 sm:flex-row">
+            <div className="relative min-w-0 flex-1">
               <Footprints className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
               <input
                 type="number"
@@ -367,7 +369,7 @@ export default function AlarmasPage() {
             <button
               type="submit"
               disabled={!pasosValidos}
-              className="min-h-[44px] rounded-xl border border-zinc-700 bg-zinc-800 px-4 text-xs font-semibold text-zinc-100 hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-45"
+              className="min-h-[44px] shrink-0 rounded-xl border border-zinc-700 bg-zinc-800 px-4 text-xs font-semibold text-zinc-100 hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-45"
             >
               Guardar pasos
             </button>
@@ -378,13 +380,13 @@ export default function AlarmasPage() {
       {/* Crear nueva alarma */}
       <form
         onSubmit={crearAlarma}
-        className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5"
+        className="min-w-0 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4 sm:p-5"
       >
         <h2 className="text-base font-semibold text-zinc-100">
           Programar nueva alarma interna
         </h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-4">
-          <div className="sm:col-span-2">
+        <div className="mt-4 grid min-w-0 gap-4 sm:grid-cols-4">
+          <div className="min-w-0 sm:col-span-2">
             <label className="mb-1 block text-xs text-zinc-400">Etiqueta</label>
             <input
               type="text"
@@ -396,17 +398,17 @@ export default function AlarmasPage() {
               className="min-h-[46px] w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 text-sm text-zinc-100"
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="mb-1 block text-xs text-zinc-400">Hora</label>
             <input
               type="time"
               required
               value={horaAlarma}
               onChange={(e) => setHoraAlarma(e.target.value)}
-              className="min-h-[46px] w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 text-sm text-zinc-100"
+              className="min-h-[46px] w-full min-w-0 rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 text-sm text-zinc-100"
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="mb-1 block text-xs text-zinc-400">
               Tono de alarma
             </label>
@@ -417,7 +419,7 @@ export default function AlarmasPage() {
                 setSonidoNuevaAlarma(tono);
                 reproducirSonidoAlarma(tono);
               }}
-              className="min-h-[46px] w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-sm text-zinc-100"
+              className="min-h-[46px] w-full min-w-0 rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-sm text-zinc-100"
             >
               {CATALOGO_SONIDOS_ALARMA.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -428,8 +430,8 @@ export default function AlarmasPage() {
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap gap-1.5">
+        <div className="mt-4 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="grid grid-cols-7 gap-1.5 sm:flex sm:flex-wrap">
             {DIAS_ETIQUETAS.map((d) => {
               const on = diasSemana.includes(d.id);
               return (
@@ -437,7 +439,7 @@ export default function AlarmasPage() {
                   key={d.id}
                   type="button"
                   onClick={() => toggleDia(d.id)}
-                  className={`flex h-11 w-11 items-center justify-center rounded-xl border text-xs font-bold ${
+                  className={`flex h-11 w-full items-center justify-center rounded-xl border text-xs font-bold sm:w-11 ${
                     on
                       ? "border-emerald-500 bg-emerald-500 text-zinc-950"
                       : "border-zinc-700 bg-zinc-950 text-zinc-400"
@@ -449,7 +451,7 @@ export default function AlarmasPage() {
             })}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => setSonidoActivo((v) => !v)}
@@ -476,7 +478,7 @@ export default function AlarmasPage() {
       </form>
 
       {/* Listado de alarmas con boton modal para cambiar tono */}
-      <section className="space-y-3">
+      <section className="min-w-0 space-y-3">
         <h2 className="text-base font-semibold text-zinc-100">
           Tus alarmas configuradas ({alarmas.length})
         </h2>
@@ -485,28 +487,28 @@ export default function AlarmasPage() {
             No tienes alarmas creadas aun.
           </p>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 gap-3 md:grid-cols-2">
             {alarmas.map((a) => {
               const tonoAlarma =
                 prefsSonido.por_alarma[a.id] ?? prefsSonido.predeterminado;
               return (
                 <div
                   key={a.id}
-                  className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 ${
+                  className={`flex min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-2xl border p-4 ${
                     a.activa
                       ? "border-zinc-700 bg-zinc-900/70"
                       : "border-zinc-800/60 bg-zinc-950/50 opacity-65"
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
+                  <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
                       <p className="font-mono text-xl font-bold text-zinc-50">
                         {a.hora_alarma.slice(0, 5)}
                       </p>
-                      <p className="truncate text-sm text-zinc-300">
+                      <p className="break-words text-sm text-zinc-300">
                         {a.etiqueta}
                       </p>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                      <div className="mt-2 flex flex-wrap items-center gap-1">
                         {DIAS_ETIQUETAS.map((d) => (
                           <span
                             key={d.id}
@@ -532,7 +534,7 @@ export default function AlarmasPage() {
                             !a.sonido_activo,
                           )
                         }
-                        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+                        className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl border border-zinc-700 text-zinc-300 hover:bg-zinc-800"
                         aria-label="Alternar sonido"
                       >
                         {a.sonido_activo ? (
@@ -546,7 +548,7 @@ export default function AlarmasPage() {
                         onClick={() =>
                           void toggleAlarma(a.id, "activa", !a.activa)
                         }
-                        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+                        className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl border border-zinc-700 text-zinc-300 hover:bg-zinc-800"
                         aria-label="Activar o pausar alarma"
                       >
                         {a.activa ? (
@@ -558,7 +560,7 @@ export default function AlarmasPage() {
                       <button
                         type="button"
                         onClick={() => void eliminarAlarma(a.id)}
-                        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-zinc-700 text-rose-400 hover:bg-rose-500/15"
+                        className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl border border-zinc-700 text-rose-400 hover:bg-rose-500/15"
                         aria-label="Eliminar alarma"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -566,10 +568,13 @@ export default function AlarmasPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between border-t border-zinc-800 pt-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 pt-2.5 text-xs">
                     <span className="flex items-center gap-1.5 text-zinc-400">
-                      <Music className="h-3.5 w-3.5 text-emerald-400" />
-                      Tono: <strong className="text-zinc-200">{nombreTono(tonoAlarma)}</strong>
+                      <Music className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                      Tono:{" "}
+                      <strong className="text-zinc-200">
+                        {nombreTono(tonoAlarma)}
+                      </strong>
                     </span>
                     <button
                       type="button"
@@ -580,7 +585,7 @@ export default function AlarmasPage() {
                           etiqueta: a.etiqueta,
                         })
                       }
-                      className="min-h-[34px] rounded-lg border border-zinc-700 bg-zinc-950 px-3 font-medium text-emerald-300 hover:bg-zinc-800"
+                      className="min-h-[36px] shrink-0 rounded-lg border border-zinc-700 bg-zinc-950 px-3 font-medium text-emerald-300 hover:bg-zinc-800"
                     >
                       Cambiar tono
                     </button>

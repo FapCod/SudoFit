@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import {
   Activity,
@@ -44,23 +45,30 @@ const FEATURES = [
 export default function HomePage() {
   return (
     <div className="flex flex-1 flex-col bg-zinc-950 text-zinc-100">
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-5">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500 font-bold text-zinc-950">
-            SF
-          </div>
-          <span className="text-lg font-bold tracking-tight">SudoFit</span>
+      <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-4 py-4 sm:px-6 sm:py-5">
+        <div className="flex shrink-0 items-center gap-2">
+          <Image
+            src="/logo-sudofit.webp"
+            alt="Logo SudoFit"
+            width={40}
+            height={40}
+            className="h-9 w-9 rounded-xl object-cover sm:h-10 sm:w-10"
+            priority
+          />
+          <span className="text-base font-bold tracking-tight sm:text-lg">
+            SudoFit
+          </span>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <Link
             href="/login"
-            className="flex min-h-[44px] items-center rounded-xl border border-zinc-800 px-4 text-sm font-medium text-zinc-200 transition hover:bg-zinc-900"
+            className="flex min-h-[42px] items-center whitespace-nowrap rounded-xl border border-zinc-800 px-3 text-xs font-medium text-zinc-200 transition hover:bg-zinc-900 sm:min-h-[44px] sm:px-4 sm:text-sm"
           >
             Iniciar sesion
           </Link>
           <Link
             href="/registro"
-            className="flex min-h-[44px] items-center rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400"
+            className="flex min-h-[42px] items-center whitespace-nowrap rounded-xl bg-emerald-500 px-3 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400 sm:min-h-[44px] sm:px-4 sm:text-sm"
           >
             Crear cuenta
           </Link>

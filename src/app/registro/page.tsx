@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Lock, Mail } from "lucide-react";
@@ -57,9 +58,13 @@ export default function RegistroPage() {
     <main className="flex flex-1 items-center justify-center bg-zinc-950 px-4 py-10">
       <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6 sm:p-8">
         <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500 font-bold text-zinc-950">
-            SF
-          </div>
+          <Image
+            src="/logo-sudofit.webp"
+            alt="Logo SudoFit"
+            width={44}
+            height={44}
+            className="h-11 w-11 rounded-xl object-cover"
+          />
           <div>
             <h1 className="text-xl font-bold text-zinc-50">Crear cuenta</h1>
             <p className="text-sm text-zinc-400">

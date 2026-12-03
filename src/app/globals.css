@@ -17,6 +17,8 @@ body {
   background-color: #09090b;
   color: #f4f4f5;
   color-scheme: dark;
+  overflow-x: hidden;
+  max-width: 100%;
 }
 
 body {

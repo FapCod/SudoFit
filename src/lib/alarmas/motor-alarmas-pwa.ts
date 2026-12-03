@@ -246,7 +246,7 @@ export async function dispararNotificacionAlarma(
   const titulo = "SudoFit — Pausa Activa";
   const opciones: NotificationOptions = {
     body: alarma.etiqueta || "Hora de pararte 5 min y tomar agua",
-    icon: "/favicon.ico",
+    icon: "/icon-192.png",
     tag: `sudofit-alarma-${alarma.id}`,
     requireInteraction: true,
     data: {
