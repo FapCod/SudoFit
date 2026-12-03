@@ -9,6 +9,7 @@ import {
   Calendar,
   Check,
   ChevronRight,
+  Compass,
   Copy,
   Dumbbell,
   Heart,
@@ -19,11 +20,17 @@ import {
   ShieldCheck,
   Smartphone,
   Target,
+  Trash2,
   Utensils,
   Volume2,
 } from "lucide-react";
 import { CATALOGO_EQUIPAMIENTO_UI } from "@/lib/domain/catalogos-onboarding";
 import { usePwaRuntime } from "@/components/PwaRuntimeProvider";
+import {
+  GestorSubvistaPerfil,
+  type SubvistaPerfilId,
+} from "@/components/perfil/SubvistasPerfil";
+import { reproducirClickSuave } from "@/lib/alarmas/motor-alarmas-pwa";
 import type { Database } from "@/types/database";
 
 type PerfilRow = Database["public"]["Tables"]["perfiles_usuario"]["Row"];
@@ -49,7 +56,19 @@ export default function PerfilPage() {
   const [cargando, setCargando] = useState(true);
   const [perfil, setPerfil] = useState<PerfilRow | null>(null);
   const [tab, setTab] = useState<SubTabPerfil>("datos");
+  const [subvistaActiva, setSubvistaActiva] = useState<SubvistaPerfilId | null>(
+    null,
+  );
+  const [avisoPerfil, setAvisoPerfil] = useState<string | null>(null);
   const [yapeCopiado, setYapeCopiado] = useState(false);
+
+  // Confirmacion de eliminacion de cuenta
+  const [modalEliminarCuenta, setModalEliminarCuenta] = useState(false);
+  const [textoConfirmarEliminar, setTextoConfirmarEliminar] = useState("");
+  const [eliminandoCuenta, setEliminandoCuenta] = useState(false);
+  const [errorEliminarCuenta, setErrorEliminarCuenta] = useState<string | null>(
+    null,
+  );
 
   // Encuesta de feedback en App y respaldo
   const [satisfaccion, setSatisfaccion] = useState<
@@ -151,6 +170,94 @@ export default function PerfilPage() {
     router.refresh();
   };
 
+  const guardarSubvistaYVolver = async (
+    patch: Record<string, unknown> | null,
+  ) => {
+    setAvisoPerfil(null);
+    if (!patch) {
+      setSubvistaActiva(null);
+      return;
+    }
+    try {
+      const res = await fetch("/api/private/perfil", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(patch),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.perfil) {
+        setPerfil(json.perfil);
+        setAvisoPerfil(
+          json.rutinas_regeneradas > 0
+            ? "Cambios guardados y rutina regenerada según tu nuevo perfil."
+            : "Cambios guardados en tu perfil.",
+        );
+      } else {
+        setAvisoPerfil(json?.error || "No se pudieron guardar los cambios.");
+      }
+    } catch {
+      setAvisoPerfil("Error de red al guardar tu perfil.");
+    } finally {
+      setSubvistaActiva(null);
+    }
+  };
+
+  const reiniciarTutorialYIrAlPanel = () => {
+    reproducirClickSuave();
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem("sudofit:tour_v1_done");
+      } catch {
+        // Ignorar
+      }
+    }
+    router.push("/dashboard");
+  };
+
+  const eliminarCuentaCompleta = async () => {
+    if (textoConfirmarEliminar.trim().toUpperCase() !== "ELIMINAR") {
+      setErrorEliminarCuenta('Escribe exactamente "ELIMINAR" para confirmar.');
+      return;
+    }
+    setEliminandoCuenta(true);
+    setErrorEliminarCuenta(null);
+    try {
+      const res = await fetch("/api/private/cuenta", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ confirmacion: "ELIMINAR" }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        setErrorEliminarCuenta(
+          json?.error || "No se pudo eliminar la cuenta. Intenta de nuevo.",
+        );
+        return;
+      }
+      if (typeof window !== "undefined") {
+        try {
+          Object.keys(window.localStorage)
+            .filter(
+              (k) =>
+                k.startsWith("sudofit") ||
+                k.startsWith("sb-"),
+            )
+            .forEach((k) => window.localStorage.removeItem(k));
+        } catch {
+          // Ignorar
+        }
+      }
+      router.push("/registro");
+      router.refresh();
+    } catch {
+      setErrorEliminarCuenta("Error de conexión al eliminar la cuenta.");
+    } finally {
+      setEliminandoCuenta(false);
+    }
+  };
+
   if (cargando) {
     return (
       <div className="space-y-4">
@@ -185,6 +292,16 @@ export default function PerfilPage() {
     (id) => CATALOGO_EQUIPAMIENTO_UI.find((i) => i.id === id)?.titulo ?? id,
   );
 
+  if (subvistaActiva) {
+    return (
+      <GestorSubvistaPerfil
+        subvista={subvistaActiva}
+        perfil={perfil}
+        onCerrarYGuardar={guardarSubvistaYVolver}
+      />
+    );
+  }
+
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <header>
@@ -195,6 +312,12 @@ export default function PerfilPage() {
           Hola, {perfil.nombre_completo.split(" ")[0]}
         </h1>
       </header>
+
+      {avisoPerfil && (
+        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs font-semibold text-emerald-300">
+          {avisoPerfil}
+        </div>
+      )}
 
       {/* Tarjeta resumen corporal */}
       <div className="flex items-center justify-between gap-4 rounded-3xl border border-zinc-800 bg-zinc-900/75 p-5">
@@ -248,9 +371,10 @@ export default function PerfilPage() {
       {tab === "datos" && (
         <div className="space-y-4">
           <div className="divide-y divide-zinc-800/80 rounded-3xl border border-zinc-800 bg-zinc-900/70">
-            <Link
-              href="/onboarding"
-              className="flex items-center justify-between gap-3 px-4 py-4 transition hover:bg-zinc-800/40"
+            <button
+              type="button"
+              onClick={() => setSubvistaActiva("cuerpo")}
+              className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left transition hover:bg-zinc-800/40"
             >
               <div className="flex items-center gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
@@ -266,11 +390,12 @@ export default function PerfilPage() {
                 </div>
               </div>
               <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
-            </Link>
+            </button>
 
-            <Link
-              href="/onboarding"
-              className="flex items-center justify-between gap-3 px-4 py-4 transition hover:bg-zinc-800/40"
+            <button
+              type="button"
+              onClick={() => setSubvistaActiva("semana")}
+              className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left transition hover:bg-zinc-800/40"
             >
               <div className="flex items-center gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
@@ -285,11 +410,12 @@ export default function PerfilPage() {
                 </div>
               </div>
               <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
-            </Link>
+            </button>
 
-            <Link
-              href="/onboarding"
-              className="flex items-center justify-between gap-3 px-4 py-4 transition hover:bg-zinc-800/40"
+            <button
+              type="button"
+              onClick={() => setSubvistaActiva("entreno")}
+              className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left transition hover:bg-zinc-800/40"
             >
               <div className="flex items-center gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
@@ -308,11 +434,12 @@ export default function PerfilPage() {
                 </div>
               </div>
               <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
-            </Link>
+            </button>
 
-            <Link
-              href="/onboarding"
-              className="flex items-center justify-between gap-3 px-4 py-4 transition hover:bg-zinc-800/40"
+            <button
+              type="button"
+              onClick={() => setSubvistaActiva("enfasis")}
+              className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left transition hover:bg-zinc-800/40"
             >
               <div className="flex items-center gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
@@ -326,11 +453,12 @@ export default function PerfilPage() {
                 </div>
               </div>
               <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
-            </Link>
+            </button>
 
-            <Link
-              href="/onboarding"
-              className="flex items-center justify-between gap-3 px-4 py-4 transition hover:bg-zinc-800/40"
+            <button
+              type="button"
+              onClick={() => setSubvistaActiva("molestias")}
+              className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left transition hover:bg-zinc-800/40"
             >
               <div className="flex items-center gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
@@ -344,11 +472,12 @@ export default function PerfilPage() {
                 </div>
               </div>
               <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
-            </Link>
+            </button>
 
-            <Link
-              href="/nutricion"
-              className="flex items-center justify-between gap-3 px-4 py-4 transition hover:bg-zinc-800/40"
+            <button
+              type="button"
+              onClick={() => setSubvistaActiva("comida")}
+              className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left transition hover:bg-zinc-800/40"
             >
               <div className="flex items-center gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
@@ -364,7 +493,7 @@ export default function PerfilPage() {
                 </div>
               </div>
               <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
-            </Link>
+            </button>
           </div>
 
           <Link
@@ -388,12 +517,13 @@ export default function PerfilPage() {
                   {perfil.lugar_entrenamiento ?? "Casa"}
                 </p>
               </div>
-              <Link
-                href="/onboarding"
+              <button
+                type="button"
+                onClick={() => setSubvistaActiva("equipo")}
                 className="rounded-xl border border-zinc-700 px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
               >
                 Cambiar equipo
-              </Link>
+              </button>
             </div>
 
             <div className="space-y-2 border-t border-zinc-800 pt-4">
@@ -637,14 +767,108 @@ export default function PerfilPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void cerrarSesion()}
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-rose-500/30 bg-rose-500/10 text-sm font-bold text-rose-300 transition hover:bg-rose-500/20"
-          >
-            <LogOut className="h-4 w-4" />
-            Cerrar sesion
-          </button>
+          <div className="space-y-3">
+            <button
+              type="button"
+              onClick={reiniciarTutorialYIrAlPanel}
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-zinc-800 bg-zinc-900/70 text-xs font-bold text-zinc-200 transition hover:border-emerald-500/40 hover:text-emerald-300"
+            >
+              <Compass className="h-4 w-4 text-emerald-400" />
+              Ver tutorial guiado en Hoy
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void cerrarSesion()}
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-zinc-700 bg-zinc-900 text-sm font-bold text-zinc-200 transition hover:bg-zinc-800"
+            >
+              <LogOut className="h-4 w-4" />
+              Cerrar sesión
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setTextoConfirmarEliminar("");
+                setErrorEliminarCuenta(null);
+                setModalEliminarCuenta(true);
+              }}
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-rose-500/35 bg-rose-500/10 text-sm font-bold text-rose-300 transition hover:bg-rose-500/20"
+            >
+              <Trash2 className="h-4 w-4" />
+              Eliminar mi cuenta y todos mis datos
+            </button>
+          </div>
+        </div>
+      )}
+
+      {modalEliminarCuenta && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 px-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-3xl border border-rose-500/40 bg-zinc-950 p-6 shadow-2xl">
+            <div className="flex items-center gap-2.5 text-rose-400">
+              <Trash2 className="h-5 w-5" />
+              <h3 className="text-lg font-black text-zinc-50">
+                ¿Eliminar cuenta permanentemente?
+              </h3>
+            </div>
+            <p className="text-xs leading-relaxed text-zinc-300">
+              Esta acción borrará de forma irreversible tu perfil, rutinas,
+              series registradas, comidas, hidratación, alarmas, fotos privadas
+              en Storage y tu usuario de acceso. Podrás volver a registrarte
+              desde cero cuando quieras.
+            </p>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="confirm-delete-account"
+                className="block text-[11px] font-bold tracking-wider text-zinc-400 uppercase"
+              >
+                Escribe ELIMINAR para confirmar
+              </label>
+              <input
+                id="confirm-delete-account"
+                type="text"
+                value={textoConfirmarEliminar}
+                onChange={(e) => setTextoConfirmarEliminar(e.target.value)}
+                placeholder="ELIMINAR"
+                className="min-h-[44px] w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-sm font-bold text-zinc-100 uppercase outline-none focus:border-rose-500"
+              />
+            </div>
+
+            {errorEliminarCuenta && (
+              <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                {errorEliminarCuenta}
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={eliminandoCuenta}
+                onClick={() => setModalEliminarCuenta(false)}
+                className="min-h-[42px] rounded-xl border border-zinc-700 px-4 text-xs font-semibold text-zinc-300 hover:bg-zinc-900 disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={
+                  eliminandoCuenta ||
+                  textoConfirmarEliminar.trim().toUpperCase() !== "ELIMINAR"
+                }
+                onClick={() => void eliminarCuentaCompleta()}
+                className="min-h-[42px] rounded-xl bg-rose-500 px-4 text-xs font-black text-zinc-950 hover:bg-rose-400 disabled:opacity-45"
+              >
+                {eliminandoCuenta
+                  ? "Eliminando todo..."
+                  : "Eliminar cuenta"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

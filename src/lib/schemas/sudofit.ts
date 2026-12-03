@@ -154,6 +154,14 @@ export const onboardingSchema = z.object({
 
 export const actualizarPerfilSchema = onboardingSchema.partial().extend({
   preferencias_tablero: z.record(z.string(), z.unknown()).optional(),
+  meta_calorias_diarias: z.number().int().min(1200).max(8000).optional(),
+  meta_proteina_gramos: z.number().int().min(30).max(500).optional(),
+  meta_carbohidratos_gramos: z.number().int().min(20).max(900).optional(),
+  meta_grasas_gramos: z.number().int().min(20).max(300).optional(),
+});
+
+export const eliminarCuentaSchema = z.object({
+  confirmacion: z.literal("ELIMINAR"),
 });
 
 export const calcularDiscosSchema = z.object({

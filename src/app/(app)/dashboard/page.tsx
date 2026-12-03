@@ -26,6 +26,7 @@ import { usePwaRuntime } from "@/components/PwaRuntimeProvider";
 import { DesgloseMetasFormula } from "@/components/DesgloseMetasModal";
 import { DIAS_SEMANA_OPCIONES } from "@/lib/domain/catalogos-onboarding";
 import { GUIAS_POSTURA_OFICINA } from "@/lib/domain/catalogos-estaticos";
+import { reproducirClickSuave } from "@/lib/alarmas/motor-alarmas-pwa";
 
 interface RutinaItemMin {
   id: string;
@@ -180,6 +181,27 @@ export default function DashboardPage() {
   const semanaActual = useMemo(() => construirSemanaActual(), []);
   const isoHoy = semanaActual.find((d) => d.esHoy)?.isoDia ?? 1;
   const [diaSeleccionado, setDiaSeleccionado] = useState<number>(isoHoy);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (tourHecho || cargando || !state?.perfil) {
+      window.dispatchEvent(
+        new CustomEvent("sudofit-tour-highlight", { detail: null }),
+      );
+      return;
+    }
+    const objetivos = ["semana", "entreno", "quick_add", "nav_tabs"] as const;
+    window.dispatchEvent(
+      new CustomEvent("sudofit-tour-highlight", {
+        detail: objetivos[pasoTour] ?? null,
+      }),
+    );
+    return () => {
+      window.dispatchEvent(
+        new CustomEvent("sudofit-tour-highlight", { detail: null }),
+      );
+    };
+  }, [cargando, pasoTour, state?.perfil, tourHecho]);
 
   const cargarTodo = useCallback(async () => {
     try {
@@ -419,7 +441,11 @@ export default function DashboardPage() {
       {/* Tira semanal interactiva L..D */}
       <section
         aria-label="Calendario de esta semana"
-        className="grid grid-cols-7 gap-1.5 rounded-3xl border border-zinc-800 bg-zinc-900/60 p-2.5"
+        className={`grid grid-cols-7 gap-1.5 rounded-3xl border bg-zinc-900/60 p-2.5 transition ${
+          !tourHecho && pasoTour === 0
+            ? "border-emerald-400 bg-emerald-500/10 ring-2 ring-emerald-400 shadow-lg shadow-emerald-500/20"
+            : "border-zinc-800"
+        }`}
       >
         {semanaActual.map((d) => {
           const esEntreno = diasPreferidos.includes(d.isoDia);
@@ -428,7 +454,10 @@ export default function DashboardPage() {
             <button
               key={d.isoDia}
               type="button"
-              onClick={() => setDiaSeleccionado(d.isoDia)}
+              onClick={() => {
+                if (!tourHecho) reproducirClickSuave();
+                setDiaSeleccionado(d.isoDia);
+              }}
               className="flex flex-col items-center gap-1 py-1"
             >
               <span
@@ -465,7 +494,7 @@ export default function DashboardPage() {
 
       {/* Tour Guiado de 4 Pasos (solo primera vez) */}
       {!tourHecho && (
-        <div className="rounded-3xl border border-emerald-500/40 bg-zinc-900/95 p-5 shadow-xl shadow-emerald-500/10 space-y-3">
+        <div className="rounded-3xl border border-emerald-500/50 bg-zinc-900/95 p-5 shadow-xl shadow-emerald-500/15 space-y-3">
           <div className="flex items-center justify-between text-[11px] font-extrabold text-emerald-400 uppercase">
             <span className="inline-flex items-center gap-1.5">
               <Compass className="h-3.5 w-3.5" />
@@ -473,10 +502,13 @@ export default function DashboardPage() {
             </span>
             <button
               type="button"
-              onClick={cerrarTour}
+              onClick={() => {
+                reproducirClickSuave();
+                cerrarTour();
+              }}
               className="text-zinc-400 hover:text-zinc-100"
             >
-              Saltear
+              Saltar
             </button>
           </div>
           <h2 className="text-lg font-black text-zinc-50 uppercase">
@@ -485,10 +517,27 @@ export default function DashboardPage() {
           <p className="text-xs leading-relaxed text-zinc-300">
             {PASOS_TOUR[pasoTour].texto}
           </p>
-          <div className="flex justify-end">
+          <div className="flex items-center justify-between gap-2 pt-1">
+            {pasoTour > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  reproducirClickSuave();
+                  setPasoTour((p) => Math.max(0, p - 1));
+                }}
+                className="min-h-[38px] rounded-full border border-zinc-700 px-4 text-xs font-bold text-zinc-200 transition hover:bg-zinc-800"
+              >
+                Anterior
+              </button>
+            ) : (
+              <span className="text-[11px] font-semibold text-emerald-300">
+                Mira la sección resaltada
+              </span>
+            )}
             <button
               type="button"
               onClick={() => {
+                reproducirClickSuave();
                 if (pasoTour + 1 < PASOS_TOUR.length) {
                   setPasoTour((p) => p + 1);
                 } else {
@@ -511,7 +560,13 @@ export default function DashboardPage() {
 
       {/* Tarjeta Hero Dinamica (4 estados segun dia seleccionado) */}
       {esHoySeleccionado && sesionHoy ? (
-        <section className="rounded-3xl border border-emerald-500/40 bg-zinc-900/80 p-6 space-y-4">
+        <section
+          className={`rounded-3xl border bg-zinc-900/80 p-6 space-y-4 transition ${
+            !tourHecho && pasoTour === 1
+              ? "border-emerald-400 ring-2 ring-emerald-400 shadow-xl shadow-emerald-500/25"
+              : "border-emerald-500/40"
+          }`}
+        >
           <div className="inline-flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-emerald-400 uppercase">
             <Check className="h-4 w-4" />
             Hoy · Entrenaste
@@ -541,7 +596,13 @@ export default function DashboardPage() {
           </Link>
         </section>
       ) : !rutinaSeleccionada || rutinaSeleccionada.es_descanso_activo ? (
-        <section className="rounded-3xl border border-zinc-800 bg-zinc-900/75 p-6 space-y-3">
+        <section
+          className={`rounded-3xl border bg-zinc-900/75 p-6 space-y-3 transition ${
+            !tourHecho && pasoTour === 1
+              ? "border-emerald-400 ring-2 ring-emerald-400 shadow-xl shadow-emerald-500/25"
+              : "border-zinc-800"
+          }`}
+        >
           <p className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-zinc-400 uppercase">
             <Moon className="h-3.5 w-3.5 text-emerald-400" />
             {opcionDiaMeta?.nombre} {diaMesSel} · Descanso
@@ -556,6 +617,9 @@ export default function DashboardPage() {
           <div className="pt-1">
             <Link
               href="/entrenar"
+              onClick={() => {
+                if (!tourHecho) reproducirClickSuave();
+              }}
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-zinc-700 px-4 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
             >
               <Repeat className="h-3.5 w-3.5" />
@@ -564,7 +628,13 @@ export default function DashboardPage() {
           </div>
         </section>
       ) : (
-        <section className="rounded-3xl bg-emerald-500 p-6 text-zinc-950 shadow-lg shadow-emerald-500/15 space-y-4">
+        <section
+          className={`rounded-3xl bg-emerald-500 p-6 text-zinc-950 shadow-lg shadow-emerald-500/15 space-y-4 transition ${
+            !tourHecho && pasoTour === 1
+              ? "ring-4 ring-zinc-100 shadow-2xl shadow-emerald-400/40"
+              : ""
+          }`}
+        >
           <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-950/15 px-3 py-1 text-[11px] font-extrabold uppercase">
             •{" "}
             {esHoySeleccionado
@@ -585,7 +655,10 @@ export default function DashboardPage() {
           <div className="grid gap-2 sm:grid-cols-2">
             <Link
               href={`/entrenar?dia=${rutinaSeleccionada.numero_dia}`}
-              onClick={() => setNavegandoEntreno(true)}
+              onClick={() => {
+                if (!tourHecho) reproducirClickSuave();
+                setNavegandoEntreno(true);
+              }}
               className="flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-zinc-950 px-5 text-sm font-black text-emerald-400 uppercase transition hover:bg-zinc-900"
             >
               {navegandoEntreno ? (

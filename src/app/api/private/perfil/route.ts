@@ -164,12 +164,21 @@ export async function PATCH(request: Request) {
       zona_horaria: input.zona_horaria ?? actual.zona_horaria,
       ...(plan
         ? {
-            meta_calorias_diarias: plan.meta_calorias_diarias,
-            meta_proteina_gramos: plan.meta_proteina_gramos,
+            meta_calorias_diarias:
+              input.meta_calorias_diarias ?? plan.meta_calorias_diarias,
+            meta_proteina_gramos:
+              input.meta_proteina_gramos ?? plan.meta_proteina_gramos,
             meta_agua_ml: plan.meta_agua_ml,
             meta_pasos_diarios: plan.meta_pasos_diarios,
           }
-        : {}),
+        : {
+            ...(input.meta_calorias_diarias !== undefined
+              ? { meta_calorias_diarias: input.meta_calorias_diarias }
+              : {}),
+            ...(input.meta_proteina_gramos !== undefined
+              ? { meta_proteina_gramos: input.meta_proteina_gramos }
+              : {}),
+          }),
     };
 
     const updateExtendido = {
@@ -216,10 +225,18 @@ export async function PATCH(request: Request) {
             },
           }
         : {}),
-      ...(plan
+      ...(plan ||
+      input.meta_carbohidratos_gramos !== undefined ||
+      input.meta_grasas_gramos !== undefined
         ? {
-            meta_carbohidratos_gramos: plan.meta_carbohidratos_gramos,
-            meta_grasas_gramos: plan.meta_grasas_gramos,
+            meta_carbohidratos_gramos:
+              input.meta_carbohidratos_gramos ??
+              plan?.meta_carbohidratos_gramos ??
+              actual.meta_carbohidratos_gramos,
+            meta_grasas_gramos:
+              input.meta_grasas_gramos ??
+              plan?.meta_grasas_gramos ??
+              actual.meta_grasas_gramos,
           }
         : {}),
     };

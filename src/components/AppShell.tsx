@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { usePwaRuntime } from "@/components/PwaRuntimeProvider";
+import { reproducirClickSuave } from "@/lib/alarmas/motor-alarmas-pwa";
 
 const NAV_DESKTOP = [
   { href: "/dashboard", label: "Inicio", icon: LayoutDashboard },
@@ -34,6 +35,18 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [modalRapidoAbierto, setModalRapidoAbierto] = useState(false);
+  const [tourHighlight, setTourHighlight] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handler = (ev: Event) => {
+      const custom = ev as CustomEvent<string | null>;
+      setTourHighlight(custom.detail ?? null);
+    };
+    window.addEventListener("sudofit-tour-highlight", handler);
+    return () => {
+      window.removeEventListener("sudofit-tour-highlight", handler);
+    };
+  }, []);
 
   const {
     isOnline,
@@ -91,14 +104,24 @@ export function AppShell({ children }: { children: ReactNode }) {
             {NAV_DESKTOP.map((item) => {
               const Icon = item.icon;
               const active = esActivo(item.href);
+              const resaltadoTour =
+                (tourHighlight === "nav_tabs" &&
+                  ["/entrenar", "/progreso", "/perfil"].includes(item.href)) ||
+                (tourHighlight === "quick_add" &&
+                  ["/nutricion", "/progreso", "/alarmas"].includes(item.href));
               return (
                 <Link
                   key={item.href}
                   href={item.href}
+                  onClick={() => {
+                    if (tourHighlight) reproducirClickSuave();
+                  }}
                   className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition ${
-                    active
-                      ? "bg-emerald-500/15 text-emerald-400"
-                      : "text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100"
+                    resaltadoTour
+                      ? "animate-pulse bg-emerald-500/20 text-emerald-300 ring-2 ring-emerald-400"
+                      : active
+                        ? "bg-emerald-500/15 text-emerald-400"
+                        : "text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100"
                   }`}
                 >
                   <Icon className="h-5 w-5" />
@@ -327,10 +350,15 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <Link
           href="/entrenar"
+          onClick={() => {
+            if (tourHighlight) reproducirClickSuave();
+          }}
           className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-[11px] font-medium transition ${
-            esActivo("/entrenar")
-              ? "text-emerald-400"
-              : "text-zinc-400 hover:text-zinc-200"
+            tourHighlight === "nav_tabs"
+              ? "animate-pulse bg-emerald-500/20 text-emerald-300 ring-2 ring-emerald-400"
+              : esActivo("/entrenar")
+                ? "text-emerald-400"
+                : "text-zinc-400 hover:text-zinc-200"
           }`}
         >
           <ClipboardList className="h-5 w-5 shrink-0" />
@@ -340,9 +368,16 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="flex items-center justify-center">
           <button
             type="button"
-            onClick={() => setModalRapidoAbierto(true)}
+            onClick={() => {
+              if (tourHighlight) reproducirClickSuave();
+              setModalRapidoAbierto(true);
+            }}
             aria-label="Cargar algo rapido"
-            className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500 text-zinc-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400 active:scale-95"
+            className={`flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500 text-zinc-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400 active:scale-95 ${
+              tourHighlight === "quick_add"
+                ? "scale-110 animate-pulse ring-4 ring-emerald-300 ring-offset-2 ring-offset-zinc-950"
+                : ""
+            }`}
           >
             <Plus className="h-6 w-6" />
           </button>
@@ -350,10 +385,15 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <Link
           href="/progreso"
+          onClick={() => {
+            if (tourHighlight) reproducirClickSuave();
+          }}
           className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-[11px] font-medium transition ${
-            esActivo("/progreso")
-              ? "text-emerald-400"
-              : "text-zinc-400 hover:text-zinc-200"
+            tourHighlight === "nav_tabs"
+              ? "animate-pulse bg-emerald-500/20 text-emerald-300 ring-2 ring-emerald-400"
+              : esActivo("/progreso")
+                ? "text-emerald-400"
+                : "text-zinc-400 hover:text-zinc-200"
           }`}
         >
           <Activity className="h-5 w-5 shrink-0" />
@@ -362,10 +402,15 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <Link
           href="/perfil"
+          onClick={() => {
+            if (tourHighlight) reproducirClickSuave();
+          }}
           className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-[11px] font-medium transition ${
-            esActivo("/perfil")
-              ? "text-emerald-400"
-              : "text-zinc-400 hover:text-zinc-200"
+            tourHighlight === "nav_tabs"
+              ? "animate-pulse bg-emerald-500/20 text-emerald-300 ring-2 ring-emerald-400"
+              : esActivo("/perfil")
+                ? "text-emerald-400"
+                : "text-zinc-400 hover:text-zinc-200"
           }`}
         >
           <User className="h-5 w-5 shrink-0" />

@@ -218,6 +218,34 @@ export function reproducirTicReloj(acento = false): void {
 }
 
 /**
+ * Reproduce un sonido breve tipo pop/clic al interactuar con el tutorial o botones clave.
+ */
+export function reproducirClickSuave(): void {
+  const ctx = obtenerAudioContext();
+  if (!ctx) return;
+  try {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const t0 = ctx.currentTime;
+
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(640, t0);
+    osc.frequency.exponentialRampToValueAtTime(980, t0 + 0.035);
+
+    gain.gain.setValueAtTime(0.001, t0);
+    gain.gain.exponentialRampToValueAtTime(0.07, t0 + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.045);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.05);
+  } catch {
+    // El navegador puede requerir interaccion previa
+  }
+}
+
+/**
  * Reproduce cualquiera de los 6 sonidos sintetizados con Web Audio API.
  */
 export function reproducirSonidoAlarma(
