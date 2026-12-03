@@ -7,6 +7,25 @@ import { safeServerLogger } from "@/lib/security/logger";
 
 const BUCKET_FOTOS = "fotos_progreso";
 
+async function recolectarRutasStorageRecursivo(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  prefijo: string,
+  acumulado: Set<string>,
+): Promise<void> {
+  const { data: items } = await admin.storage
+    .from(BUCKET_FOTOS)
+    .list(prefijo, { limit: 200 });
+
+  for (const item of items ?? []) {
+    const rutaItem = prefijo ? `${prefijo}/${item.name}` : item.name;
+    if (item.id) {
+      acumulado.add(rutaItem);
+    } else if (item.name) {
+      await recolectarRutasStorageRecursivo(admin, rutaItem, acumulado);
+    }
+  }
+}
+
 export async function DELETE(request: Request) {
   try {
     const { user, supabase } = await requireAuthenticatedContext();
@@ -14,7 +33,7 @@ export async function DELETE(request: Request) {
 
     const admin = createSupabaseAdminClient();
 
-    // 1. Eliminar todas las fotos privadas en Storage (rutas en DB + listado bajo carpeta user.id)
+    // 1. Eliminar todas las fotos privadas en Storage (rutas registradas + recorrido recursivo bajo user.id)
     const { data: metricasFotos } = await admin
       .from("metricas_corporales")
       .select("ruta_foto_frente, ruta_foto_perfil, ruta_foto_espalda")
@@ -27,54 +46,111 @@ export async function DELETE(request: Request) {
       if (m.ruta_foto_espalda) rutas.add(m.ruta_foto_espalda);
     }
 
-    const { data: carpetas } = await admin.storage
-      .from(BUCKET_FOTOS)
-      .list(user.id, { limit: 200 });
+    await recolectarRutasStorageRecursivo(admin, user.id, rutas);
 
-    if (carpetas && carpetas.length > 0) {
-      for (const item of carpetas) {
-        if (item.id) {
-          rutas.add(`${user.id}/${item.name}`);
-        } else {
-          const { data: archivosSub } = await admin.storage
-            .from(BUCKET_FOTOS)
-            .list(`${user.id}/${item.name}`, { limit: 100 });
-          for (const sub of archivosSub ?? []) {
-            rutas.add(`${user.id}/${item.name}/${sub.name}`);
-          }
+    if (rutas.size > 0) {
+      const listaRutas = Array.from(rutas);
+      for (let i = 0; i < listaRutas.length; i += 100) {
+        const lote = listaRutas.slice(i, i + 100);
+        const { error: storageErr } = await admin.storage
+          .from(BUCKET_FOTOS)
+          .remove(lote);
+        if (storageErr) {
+          safeServerLogger.warn("cuenta_delete_storage_warn", {
+            message: storageErr.message,
+          });
         }
       }
     }
 
-    if (rutas.size > 0) {
-      const { error: storageErr } = await admin.storage
-        .from(BUCKET_FOTOS)
-        .remove(Array.from(rutas));
-      if (storageErr) {
-        safeServerLogger.warn("cuenta_delete_storage_warn", {
-          message: storageErr.message,
+    // 2. Eliminar tablas hijas en orden topologico estricto antes de perfiles_usuario:
+    //    - sesiones_entrenamiento antes que rutinas_usuario (rutina_id tiene ON DELETE RESTRICT)
+    //    - registros_comidas y registros_hidratacion antes que registros_diarios (sus triggers AFTER DELETE hacen upsert en registros_diarios)
+    const operacionesLimpieza = [
+      {
+        nombre: "sesiones_entrenamiento",
+        exec: () =>
+          admin
+            .from("sesiones_entrenamiento")
+            .delete()
+            .eq("usuario_id", user.id),
+      },
+      {
+        nombre: "rutinas_usuario",
+        exec: () =>
+          admin.from("rutinas_usuario").delete().eq("usuario_id", user.id),
+      },
+      {
+        nombre: "alarmas_usuario",
+        exec: () =>
+          admin.from("alarmas_usuario").delete().eq("usuario_id", user.id),
+      },
+      {
+        nombre: "ajustes_caloricos_tdee",
+        exec: () =>
+          admin
+            .from("ajustes_caloricos_tdee")
+            .delete()
+            .eq("usuario_id", user.id),
+      },
+      {
+        nombre: "metricas_corporales",
+        exec: () =>
+          admin.from("metricas_corporales").delete().eq("usuario_id", user.id),
+      },
+      {
+        nombre: "registros_comidas",
+        exec: () =>
+          admin.from("registros_comidas").delete().eq("usuario_id", user.id),
+      },
+      {
+        nombre: "registros_hidratacion",
+        exec: () =>
+          admin
+            .from("registros_hidratacion")
+            .delete()
+            .eq("usuario_id", user.id),
+      },
+      {
+        nombre: "plantillas_comidas",
+        exec: () =>
+          admin.from("plantillas_comidas").delete().eq("usuario_id", user.id),
+      },
+      {
+        nombre: "registros_diarios",
+        exec: () =>
+          admin.from("registros_diarios").delete().eq("usuario_id", user.id),
+      },
+      {
+        nombre: "perfiles_usuario",
+        exec: () => admin.from("perfiles_usuario").delete().eq("id", user.id),
+      },
+    ];
+
+    for (const paso of operacionesLimpieza) {
+      const { error: stepErr } = await paso.exec();
+      if (stepErr) {
+        safeServerLogger.error("cuenta_delete_tabla_error", {
+          tabla: paso.nombre,
+          code: stepErr.code,
+          message: stepErr.message,
         });
+        return NextResponse.json(
+          {
+            ok: false,
+            codigo: "DB_DELETE_ERROR",
+            error: `No se pudo limpiar ${paso.nombre} al eliminar la cuenta.`,
+          },
+          { status: 500 },
+        );
       }
     }
 
-    // 2. Limpiar en orden seguro por FK (sesiones_entrenamiento -> rutinas_usuario -> perfiles_usuario)
-    await admin
-      .from("sesiones_entrenamiento")
-      .delete()
-      .eq("usuario_id", user.id);
-
-    await admin
-      .from("rutinas_usuario")
-      .delete()
-      .eq("usuario_id", user.id);
-
-    await admin
-      .from("perfiles_usuario")
-      .delete()
-      .eq("id", user.id);
-
-    // 3. Eliminar usuario de Supabase Auth para permitir volver a registrarse desde cero
-    const { error: authDelErr } = await admin.auth.admin.deleteUser(user.id);
+    // 3. Eliminar usuario de Supabase Auth (softDelete=false por defecto -> borrado fisico para poder re-registrarse)
+    const { error: authDelErr } = await admin.auth.admin.deleteUser(
+      user.id,
+      false,
+    );
     if (authDelErr) {
       safeServerLogger.error("cuenta_delete_auth_error", {
         message: authDelErr.message,
