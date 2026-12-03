@@ -165,6 +165,8 @@ export default function OnboardingPage() {
   const [unidadCargasGym, setUnidadCargasGym] = useState<UnidadPeso>("kg");
   const [pesoActualKg, setPesoActualKg] = useState(80);
   const [pesoObjetivoKg, setPesoObjetivoKg] = useState(74);
+  const [pesoObjTexto, setPesoObjTexto] = useState<string | null>(null);
+  const [entrandoApp, setEntrandoApp] = useState(false);
   const [objetivoEntrenamiento, setObjetivoEntrenamiento] =
     useState<ObjetivoEntrenamiento>("recomposicion");
   const [nivelExperiencia, setNivelExperiencia] =
@@ -1117,18 +1119,51 @@ export default function OnboardingPage() {
               </div>
               <div className="flex items-center gap-1.5">
                 <input
-                  type="number"
-                  min={35}
-                  max={300}
-                  step="0.5"
+                  type="text"
+                  inputMode="decimal"
                   value={
-                    unidadPeso === "lb" ? kgALb(pesoObjetivoKg) : pesoObjetivoKg
+                    pesoObjTexto !== null
+                      ? pesoObjTexto
+                      : String(
+                          unidadPeso === "lb"
+                            ? kgALb(pesoObjetivoKg)
+                            : pesoObjetivoKg,
+                        )
+                  }
+                  onFocus={() =>
+                    setPesoObjTexto(
+                      String(
+                        unidadPeso === "lb"
+                          ? kgALb(pesoObjetivoKg)
+                          : pesoObjetivoKg,
+                      ),
+                    )
                   }
                   onChange={(e) => {
-                    const n = Number(e.target.value);
-                    if (Number.isFinite(n) && n >= 30) {
-                      setPesoObjetivoKg(unidadPeso === "lb" ? lbAKg(n) : n);
+                    const limpio = e.target.value
+                      .replace(",", ".")
+                      .replace(/[^\d.]/g, "");
+                    setPesoObjTexto(limpio);
+                    if (limpio !== "" && !limpio.endsWith(".")) {
+                      const n = Number(limpio);
+                      const kgEquiv = unidadPeso === "lb" ? lbAKg(n) : n;
+                      if (Number.isFinite(n) && kgEquiv >= 35 && kgEquiv <= 300) {
+                        setPesoObjetivoKg(kgEquiv);
+                      }
                     }
+                  }}
+                  onBlur={() => {
+                    if (pesoObjTexto !== null) {
+                      const limpio = pesoObjTexto.replace(",", ".").trim();
+                      const n = Number(limpio);
+                      if (limpio !== "" && Number.isFinite(n) && n > 0) {
+                        const kgEquiv = unidadPeso === "lb" ? lbAKg(n) : n;
+                        setPesoObjetivoKg(
+                          Math.min(300, Math.max(35, kgEquiv)),
+                        );
+                      }
+                    }
+                    setPesoObjTexto(null);
                   }}
                   aria-label="Peso objetivo"
                   className="w-20 rounded-xl border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-center text-sm font-bold text-zinc-100 outline-none focus:border-emerald-500"
@@ -1383,7 +1418,9 @@ export default function OnboardingPage() {
                 (d) => d.numero_dia === diaInicioRutina,
               ) ?? resumenPlan.dias_detalle[0]
             }
+            entrando={entrandoApp}
             onEntrar={() => {
+              setEntrandoApp(true);
               router.push(accionFinal);
               router.refresh();
             }}

@@ -28,6 +28,7 @@ import type { PasoCalentamiento } from "@/lib/domain/calentamiento";
 import {
   obtenerPreferenciasSonido,
   reproducirSonidoAlarma,
+  reproducirTicReloj,
 } from "@/lib/alarmas/motor-alarmas-pwa";
 import type { ConexionMuscular, InventarioDiscos } from "@/types/database";
 
@@ -189,6 +190,7 @@ export function EntrenamientoGuiadoPlayer({
   const [segundosTimer, setSegundosTimer] = useState(duracionInicial);
   const [totalesTimer, setTotalesTimer] = useState(duracionInicial);
   const [sonidoActivo, setSonidoActivo] = useState(true);
+  const [ticRelojActivo, setTicRelojActivo] = useState(true);
   const [mostrarComoHacerlo, setMostrarComoHacerlo] = useState(false);
   const [mostrarDiscosModal, setMostrarDiscosModal] = useState(false);
   const [registrando, setRegistrando] = useState(false);
@@ -263,12 +265,15 @@ export function EntrenamientoGuiadoPlayer({
           setFase("ejercicio");
           return 0;
         }
+        if (sonidoActivo && ticRelojActivo) {
+          reproducirTicReloj(prev - 1 <= 3);
+        }
         return prev - 1;
       });
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [calentamiento, fase, indiceCalentamiento, sonidoActivo]);
+  }, [calentamiento, fase, indiceCalentamiento, sonidoActivo, ticRelojActivo]);
 
   const resumenFinal = useMemo(() => {
     let totalSeries = 0;
@@ -539,6 +544,24 @@ export function EntrenamientoGuiadoPlayer({
             colorStroke="#f59e0b"
           />
 
+          <button
+            type="button"
+            onClick={() => setTicRelojActivo((v) => !v)}
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-950 px-3 text-[11px] font-semibold text-zinc-300 transition hover:border-amber-400/50"
+          >
+            {sonidoActivo && ticRelojActivo ? (
+              <>
+                <Clock className="h-3.5 w-3.5 text-amber-400" />
+                Sonido de reloj: Activado
+              </>
+            ) : (
+              <>
+                <VolumeX className="h-3.5 w-3.5 text-zinc-500" />
+                Sonido de reloj: Apagado
+              </>
+            )}
+          </button>
+
           <p className="max-w-md rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4 text-sm text-zinc-200">
             {pasoCalentamientoActual.instruccion}
           </p>
@@ -603,6 +626,24 @@ export function EntrenamientoGuiadoPlayer({
             segundosTotales={totalesTimer}
             colorStroke="#10b981"
           />
+
+          <button
+            type="button"
+            onClick={() => setTicRelojActivo((v) => !v)}
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-950 px-3 text-[11px] font-semibold text-zinc-300 transition hover:border-emerald-400/50"
+          >
+            {sonidoActivo && ticRelojActivo ? (
+              <>
+                <Clock className="h-3.5 w-3.5 text-emerald-400" />
+                Sonido de reloj: Activado
+              </>
+            ) : (
+              <>
+                <VolumeX className="h-3.5 w-3.5 text-zinc-500" />
+                Sonido de reloj: Apagado
+              </>
+            )}
+          </button>
 
           {cat?.ruta_animacion && (
             <div className="relative h-44 w-full max-w-xs overflow-hidden rounded-2xl border border-zinc-800 bg-white p-2">
@@ -811,6 +852,24 @@ export function EntrenamientoGuiadoPlayer({
             segundosTotales={totalesTimer}
             colorStroke="#10b981"
           />
+
+          <button
+            type="button"
+            onClick={() => setTicRelojActivo((v) => !v)}
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-950 px-3 text-[11px] font-semibold text-zinc-300 transition hover:border-emerald-400/50"
+          >
+            {sonidoActivo && ticRelojActivo ? (
+              <>
+                <Clock className="h-3.5 w-3.5 text-emerald-400" />
+                Sonido de reloj: Activado
+              </>
+            ) : (
+              <>
+                <VolumeX className="h-3.5 w-3.5 text-zinc-500" />
+                Sonido de reloj: Apagado
+              </>
+            )}
+          </button>
 
           <div className="flex flex-wrap justify-center gap-2">
             <button

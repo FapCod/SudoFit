@@ -18,6 +18,7 @@ import {
   Dumbbell,
   Flame,
   HeartPulse,
+  Loader2,
   Pencil,
   Play,
   Plus,
@@ -168,6 +169,7 @@ export default function EntrenarPage() {
   );
   const [descansoPreset] = useState<45 | 60 | 90>(60);
   const [regenerando, setRegenerando] = useState(false);
+  const [iniciandoSesion, setIniciandoSesion] = useState(false);
   const [estadoSesionMsg, setEstadoSesionMsg] = useState<string | null>(null);
 
   const cargarDatos = useCallback(async () => {
@@ -302,23 +304,34 @@ export default function EntrenarPage() {
   };
 
   const iniciarSesion = async () => {
-    if (!rutinaActual) return;
+    if (!rutinaActual || iniciandoSesion) return;
+    setIniciandoSesion(true);
     setEstadoSesionMsg(null);
-    const res = await fetch("/api/private/entrenamiento/sesiones", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({
-        rutina_id: rutinaActual.id,
-        readiness_puntaje: readinessActivo ? readinessScore : null,
-      }),
-    });
-    const json = await res.json();
-    if (res.ok && json.sesion?.id) {
-      setSesionId(json.sesion.id);
-      setSeriesPorEjercicio({});
-      setSobrecargaMsg({});
-      setModoGuiado(true);
+    try {
+      const res = await fetch("/api/private/entrenamiento/sesiones", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          rutina_id: rutinaActual.id,
+          readiness_puntaje: readinessActivo ? readinessScore : null,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.sesion?.id) {
+        setSesionId(json.sesion.id);
+        setSeriesPorEjercicio({});
+        setSobrecargaMsg({});
+        setModoGuiado(true);
+      } else {
+        setEstadoSesionMsg(
+          json.error || "No se pudo iniciar la sesión de entrenamiento.",
+        );
+      }
+    } catch {
+      setEstadoSesionMsg("Error de conexión al iniciar el entrenamiento.");
+    } finally {
+      setIniciandoSesion(false);
     }
   };
 
@@ -744,13 +757,29 @@ export default function EntrenarPage() {
           </div>
         </div>
 
+        {estadoSesionMsg && (
+          <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+            {estadoSesionMsg}
+          </p>
+        )}
+
         <button
           type="button"
+          disabled={iniciandoSesion}
           onClick={() => void iniciarSesion()}
-          className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-full bg-emerald-500 px-6 text-sm font-black text-zinc-950 uppercase shadow-lg shadow-emerald-500/20 hover:bg-emerald-400"
+          className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-full bg-emerald-500 px-6 text-sm font-black text-zinc-950 uppercase shadow-lg shadow-emerald-500/20 hover:bg-emerald-400 disabled:opacity-75"
         >
-          <Play className="h-4 w-4 fill-current" />
-          Empezar
+          {iniciandoSesion ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Iniciando entrenamiento...
+            </>
+          ) : (
+            <>
+              <Play className="h-4 w-4 fill-current" />
+              Empezar
+            </>
+          )}
         </button>
       </div>
     );

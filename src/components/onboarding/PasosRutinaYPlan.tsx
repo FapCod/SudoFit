@@ -16,6 +16,7 @@ import {
   Dumbbell,
   Flame,
   Home,
+  Loader2,
   Repeat,
   ShieldCheck,
   Sparkles,
@@ -539,11 +540,11 @@ export function PasoEquipamientoAMano({
         </p>
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-2.5">
         <p className="text-[11px] font-bold tracking-wider text-zinc-400 uppercase">
           Atajos
         </p>
-        <div className="flex gap-2 overflow-x-auto pb-1">
+        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {ATAJOS_EQUIPAMIENTO.map((atajo) => (
             <button
               key={atajo.id}
@@ -555,7 +556,7 @@ export function PasoEquipamientoAMano({
             </button>
           ))}
         </div>
-        <p className="text-xs text-zinc-400">
+        <p className="pt-0.5 text-xs text-zinc-400">
           {activosReales} de {CATALOGO_EQUIPAMIENTO_UI.length} elementos
           activados.
         </p>
@@ -1411,6 +1412,7 @@ export function TuPlanActivoView({
   totalEjercicios,
   totalSeries,
   primerDia,
+  entrando = false,
   onEntrar,
 }: {
   nombre: string;
@@ -1418,6 +1420,7 @@ export function TuPlanActivoView({
   totalEjercicios: number;
   totalSeries: number;
   primerDia?: DiaDetallePlan;
+  entrando?: boolean;
   onEntrar: () => void;
 }) {
   return (
@@ -1479,10 +1482,20 @@ export function TuPlanActivoView({
 
         <button
           type="button"
+          disabled={entrando}
           onClick={onEntrar}
-          className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-full bg-emerald-500 px-5 text-sm font-black text-zinc-950 uppercase transition hover:bg-emerald-400"
+          className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-full bg-emerald-500 px-5 text-sm font-black text-zinc-950 uppercase transition hover:bg-emerald-400 disabled:opacity-75"
         >
-          Entrar <ArrowRight className="h-4 w-4" />
+          {entrando ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Cargando entrenamiento...
+            </>
+          ) : (
+            <>
+              Entrar <ArrowRight className="h-4 w-4" />
+            </>
+          )}
         </button>
       </div>
     </div>

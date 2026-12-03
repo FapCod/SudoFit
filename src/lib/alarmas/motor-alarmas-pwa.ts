@@ -171,23 +171,64 @@ const PATRONES_AUDIO: Record<TipoSonidoAlarma, PasoNota[]> = {
   ],
 };
 
+let sharedAudioCtx: AudioContext | null = null;
+
+function obtenerAudioContext(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext })
+      .webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedAudioCtx) {
+    sharedAudioCtx = new AudioCtx();
+  }
+  if (sharedAudioCtx.state === "suspended") {
+    void sharedAudioCtx.resume().catch(() => null);
+  }
+  return sharedAudioCtx;
+}
+
+/**
+ * Reproduce un tic suave de reloj cada segundo mientras corre un cronometro.
+ */
+export function reproducirTicReloj(acento = false): void {
+  const ctx = obtenerAudioContext();
+  if (!ctx) return;
+  try {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const t0 = ctx.currentTime;
+    const duracion = acento ? 0.055 : 0.032;
+
+    osc.type = acento ? "triangle" : "sine";
+    osc.frequency.setValueAtTime(acento ? 1480 : 1120, t0);
+
+    gain.gain.setValueAtTime(0.001, t0);
+    gain.gain.exponentialRampToValueAtTime(acento ? 0.08 : 0.045, t0 + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + duracion);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + duracion + 0.01);
+  } catch {
+    // El navegador puede requerir interaccion previa
+  }
+}
+
 /**
  * Reproduce cualquiera de los 6 sonidos sintetizados con Web Audio API.
  */
 export function reproducirSonidoAlarma(
   tipo: TipoSonidoAlarma = "campana_suave",
 ): void {
-  if (typeof window === "undefined") return;
-  const AudioCtx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext })
-      .webkitAudioContext;
-  if (!AudioCtx) return;
+  const ctx = obtenerAudioContext();
+  if (!ctx) return;
 
   const patron = PATRONES_AUDIO[tipo] ?? PATRONES_AUDIO.campana_suave;
 
   try {
-    const ctx = new AudioCtx();
     for (const nota of patron) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();

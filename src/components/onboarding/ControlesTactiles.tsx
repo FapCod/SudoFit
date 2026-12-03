@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Pencil } from "lucide-react";
 
 interface SelectorRuletaEdadProps {
@@ -8,15 +8,32 @@ interface SelectorRuletaEdadProps {
   onChange: (edad: number) => void;
 }
 
+const OPCIONES_EDAD = Array.from({ length: 110 - 14 + 1 }, (_, i) => 14 + i);
+
 export function SelectorRuletaEdad({
   edad,
   onChange,
 }: SelectorRuletaEdadProps) {
   const [editandoManual, setEditandoManual] = useState(false);
+  const [textoManual, setTextoManual] = useState(String(edad));
+  const dragStartYRef = useRef<number | null>(null);
 
   const ajustar = (delta: number) => {
     const siguiente = Math.min(110, Math.max(14, edad + delta));
     onChange(siguiente);
+  };
+
+  const abrirEdicion = () => {
+    setTextoManual(String(edad));
+    setEditandoManual(true);
+  };
+
+  const confirmarEdicion = () => {
+    const n = Number.parseInt(textoManual, 10);
+    if (!Number.isNaN(n)) {
+      onChange(Math.min(110, Math.max(14, n)));
+    }
+    setEditandoManual(false);
   };
 
   const offsets = [-2, -1, 0, 1, 2];
@@ -27,7 +44,7 @@ export function SelectorRuletaEdad({
         <button
           type="button"
           onClick={() => ajustar(-1)}
-          aria-label="Restar un ano"
+          aria-label="Restar un año"
           className="flex h-11 w-11 items-center justify-center rounded-full border border-zinc-800 bg-zinc-900 text-zinc-300 transition hover:border-zinc-700 hover:bg-zinc-800"
         >
           <ChevronUp className="h-5 w-5" />
@@ -35,14 +52,39 @@ export function SelectorRuletaEdad({
         <button
           type="button"
           onClick={() => ajustar(1)}
-          aria-label="Sumar un ano"
+          aria-label="Sumar un año"
           className="flex h-11 w-11 items-center justify-center rounded-full border border-zinc-800 bg-zinc-900 text-zinc-300 transition hover:border-zinc-700 hover:bg-zinc-800"
         >
           <ChevronDown className="h-5 w-5" />
         </button>
       </div>
 
-      <div className="relative w-full max-w-xs space-y-1.5 py-2">
+      {/* Rueda deslizable con dedo, mouse wheel o clic */}
+      <div
+        onWheel={(e) => {
+          e.preventDefault();
+          ajustar(e.deltaY > 0 ? 1 : -1);
+        }}
+        onPointerDown={(e) => {
+          if (editandoManual) return;
+          dragStartYRef.current = e.clientY;
+        }}
+        onPointerMove={(e) => {
+          if (dragStartYRef.current === null || editandoManual) return;
+          const diff = dragStartYRef.current - e.clientY;
+          if (Math.abs(diff) >= 24) {
+            ajustar(diff > 0 ? 1 : -1);
+            dragStartYRef.current = e.clientY;
+          }
+        }}
+        onPointerUp={() => {
+          dragStartYRef.current = null;
+        }}
+        onPointerCancel={() => {
+          dragStartYRef.current = null;
+        }}
+        className="relative w-full max-w-xs cursor-grab touch-none select-none space-y-1.5 py-2 active:cursor-grabbing"
+      >
         {offsets.map((offset) => {
           const val = edad + offset;
           if (val < 14 || val > 110) {
@@ -59,24 +101,33 @@ export function SelectorRuletaEdad({
               >
                 {editandoManual ? (
                   <input
-                    type="number"
-                    min={14}
-                    max={110}
+                    type="text"
+                    inputMode="numeric"
                     autoFocus
-                    value={edad}
-                    onBlur={() => setEditandoManual(false)}
-                    onChange={(e) => {
-                      const n = Number.parseInt(e.target.value, 10);
-                      if (!Number.isNaN(n)) {
-                        onChange(Math.min(110, Math.max(14, n)));
+                    value={textoManual}
+                    onBlur={confirmarEdicion}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        confirmarEdicion();
                       }
                     }}
+                    onChange={(e) => {
+                      const soloDigitos = e.target.value.replace(/[^\d]/g, "");
+                      setTextoManual(soloDigitos);
+                      if (soloDigitos !== "") {
+                        const n = Number.parseInt(soloDigitos, 10);
+                        if (!Number.isNaN(n) && n >= 14 && n <= 110) {
+                          onChange(n);
+                        }
+                      }
+                    }}
+                    aria-label="Edad en años"
                     className="w-24 rounded-xl border border-emerald-500 bg-zinc-950 px-2 py-1 text-center text-3xl font-black text-zinc-50 outline-none"
                   />
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setEditandoManual(true)}
+                    onClick={abrirEdicion}
                     className="flex items-center gap-2 text-4xl font-black tracking-tight text-zinc-50"
                   >
                     <span>{val}</span>
@@ -106,14 +157,32 @@ export function SelectorRuletaEdad({
         })}
       </div>
 
-      <button
-        type="button"
-        onClick={() => setEditandoManual((v) => !v)}
-        className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase hover:text-emerald-400"
-      >
-        <Pencil className="h-3 w-3" />
-        Tocar para escribir
-      </button>
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        <button
+          type="button"
+          onClick={() => (editandoManual ? confirmarEdicion() : abrirEdicion())}
+          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/70 px-3.5 text-[11px] font-semibold tracking-wider text-zinc-300 uppercase hover:border-emerald-500/50 hover:text-emerald-400"
+        >
+          <Pencil className="h-3 w-3" />
+          {editandoManual ? "Listo" : "Escribir"}
+        </button>
+
+        <div className="relative inline-flex items-center">
+          <select
+            aria-label="Desplegar rueda de edad"
+            value={edad}
+            onChange={(e) => onChange(Number(e.target.value))}
+            className="min-h-[36px] appearance-none rounded-full border border-zinc-800 bg-zinc-900/70 pr-8 pl-3.5 text-[11px] font-semibold tracking-wider text-zinc-300 uppercase outline-none hover:border-emerald-500/50 focus:border-emerald-500"
+          >
+            {OPCIONES_EDAD.map((op) => (
+              <option key={op} value={op} className="bg-zinc-950 text-zinc-100">
+                {op} años
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-zinc-400" />
+        </div>
+      </div>
     </div>
   );
 }
@@ -140,6 +209,32 @@ export function ReglaDeslizable({
   onChange,
 }: ReglaDeslizableProps) {
   const [editando, setEditando] = useState(false);
+  const [textoManual, setTextoManual] = useState(String(valor));
+  const dragStartXRef = useRef<number | null>(null);
+
+  const abrirEdicion = () => {
+    setTextoManual(String(valor));
+    setEditando(true);
+  };
+
+  const confirmarEdicion = () => {
+    const normalizado = textoManual.replace(",", ".").trim();
+    if (normalizado !== "") {
+      const n = Number(normalizado);
+      if (Number.isFinite(n)) {
+        const ajustado = Math.round(n / step) * step;
+        const finalVal = Math.min(max, Math.max(min, Math.round(ajustado * 10) / 10));
+        onChange(finalVal);
+      }
+    }
+    setEditando(false);
+  };
+
+  const opcionesRueda: number[] = [];
+  const pasoLista = step >= 1 ? step : 1;
+  for (let v = min; v <= max; v += pasoLista) {
+    opcionesRueda.push(Math.round(v * 10) / 10);
+  }
 
   const ticks = Array.from({ length: 21 }, (_, idx) => {
     const offset = idx - 10;
@@ -158,23 +253,33 @@ export function ReglaDeslizable({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col items-center">
+      <div className="flex flex-col items-center gap-2">
         {editando ? (
           <div className="flex items-baseline gap-2">
             <input
-              type="number"
-              min={min}
-              max={max}
-              step={step}
+              type="text"
+              inputMode="decimal"
               autoFocus
-              value={valor}
-              onBlur={() => setEditando(false)}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                if (Number.isFinite(n)) {
-                  onChange(Math.min(max, Math.max(min, n)));
+              value={textoManual}
+              onBlur={confirmarEdicion}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  confirmarEdicion();
                 }
               }}
+              onChange={(e) => {
+                const limpio = e.target.value
+                  .replace(",", ".")
+                  .replace(/[^\d.]/g, "");
+                setTextoManual(limpio);
+                if (limpio !== "" && !limpio.endsWith(".")) {
+                  const n = Number(limpio);
+                  if (Number.isFinite(n) && n >= min && n <= max) {
+                    onChange(Math.round(n * 10) / 10);
+                  }
+                }
+              }}
+              aria-label={`Valor en ${unidad}`}
               className="w-32 rounded-2xl border border-emerald-500 bg-zinc-950 px-3 py-2 text-center text-4xl font-black text-zinc-50 outline-none"
             />
             <span className="text-sm font-bold text-zinc-400 uppercase">
@@ -184,7 +289,7 @@ export function ReglaDeslizable({
         ) : (
           <button
             type="button"
-            onClick={() => setEditando(true)}
+            onClick={abrirEdicion}
             className="group flex flex-col items-center"
           >
             <div className="flex items-baseline gap-2">
@@ -195,16 +300,67 @@ export function ReglaDeslizable({
                 {unidad}
               </span>
             </div>
-            <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase group-hover:text-emerald-400">
-              <Pencil className="h-3 w-3" />
-              Tocar para escribir
-            </span>
           </button>
         )}
+
+        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+          <button
+            type="button"
+            onClick={() => (editando ? confirmarEdicion() : abrirEdicion())}
+            className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-zinc-800 bg-zinc-900/70 px-3 text-[11px] font-semibold tracking-wider text-zinc-300 uppercase hover:border-emerald-500/50 hover:text-emerald-400"
+          >
+            <Pencil className="h-3 w-3" />
+            {editando ? "Confirmar" : "Escribir"}
+          </button>
+
+          <div className="relative inline-flex items-center">
+            <select
+              aria-label={`Desplegar rueda en ${unidad}`}
+              value={Math.min(max, Math.max(min, Math.round(valor / pasoLista) * pasoLista))}
+              onChange={(e) => onChange(Number(e.target.value))}
+              className="min-h-[34px] appearance-none rounded-full border border-zinc-800 bg-zinc-900/70 pr-7 pl-3 text-[11px] font-semibold tracking-wider text-zinc-300 uppercase outline-none hover:border-emerald-500/50 focus:border-emerald-500"
+            >
+              {opcionesRueda.map((op) => (
+                <option key={op} value={op} className="bg-zinc-950 text-zinc-100">
+                  {op} {unidad}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-zinc-400" />
+          </div>
+        </div>
       </div>
 
-      {/* Regla visual de ticks centrada en el valor actual */}
-      <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 px-3 py-4">
+      {/* Regla visual deslizable centrada en el valor actual */}
+      <div
+        onWheel={(e) => {
+          e.preventDefault();
+          const delta = e.deltaY > 0 ? step : -step;
+          onChange(Math.min(max, Math.max(min, Math.round((valor + delta) * 10) / 10)));
+        }}
+        onPointerDown={(e) => {
+          if ((e.target as HTMLElement).tagName === "INPUT") return;
+          dragStartXRef.current = e.clientX;
+        }}
+        onPointerMove={(e) => {
+          if (dragStartXRef.current === null) return;
+          const diff = dragStartXRef.current - e.clientX;
+          if (Math.abs(diff) >= 12) {
+            const delta = diff > 0 ? step : -step;
+            onChange(
+              Math.min(max, Math.max(min, Math.round((valor + delta) * 10) / 10)),
+            );
+            dragStartXRef.current = e.clientX;
+          }
+        }}
+        onPointerUp={() => {
+          dragStartXRef.current = null;
+        }}
+        onPointerCancel={() => {
+          dragStartXRef.current = null;
+        }}
+        className="touch-none select-none rounded-2xl border border-zinc-800/90 bg-zinc-900/60 px-3 py-4"
+      >
         <div className="mb-2 flex h-12 items-end justify-between gap-1 overflow-hidden px-1">
           {ticks.map((tick, idx) => {
             const distancia = Math.abs(idx - 10);

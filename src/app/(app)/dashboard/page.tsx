@@ -14,6 +14,7 @@ import {
   Footprints,
   HeartPulse,
   Lightbulb,
+  Loader2,
   Moon,
   Pencil,
   Play,
@@ -174,6 +175,7 @@ export default function DashboardPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [editandoTablero, setEditandoTablero] = useState(false);
   const [ocultosTablero, setOcultosTablero] = useState<string[]>([]);
+  const [navegandoEntreno, setNavegandoEntreno] = useState(false);
 
   const semanaActual = useMemo(() => construirSemanaActual(), []);
   const isoHoy = semanaActual.find((d) => d.esHoy)?.isoDia ?? 1;
@@ -583,10 +585,20 @@ export default function DashboardPage() {
           <div className="grid gap-2 sm:grid-cols-2">
             <Link
               href={`/entrenar?dia=${rutinaSeleccionada.numero_dia}`}
+              onClick={() => setNavegandoEntreno(true)}
               className="flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-zinc-950 px-5 text-sm font-black text-emerald-400 uppercase transition hover:bg-zinc-900"
             >
-              <Play className="h-4 w-4 fill-current" />
-              {esHoySeleccionado ? "Empezar" : "Ver día"}
+              {navegandoEntreno ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Cargando...
+                </>
+              ) : (
+                <>
+                  <Play className="h-4 w-4 fill-current" />
+                  {esHoySeleccionado ? "Empezar" : "Ver día"}
+                </>
+              )}
             </Link>
             <Link
               href="/entrenar"
