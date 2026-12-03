@@ -63,34 +63,61 @@ export interface PreferenciasSonido {
 }
 
 const SOUND_PREFS_KEY = "sudofit_alarm_sound_prefs_v1";
+const SOUND_PREFS_EVENT = "sudofit-sound-prefs-changed";
 
-const PREFS_DEFAULT: PreferenciasSonido = {
+export const PREFS_SONIDO_DEFAULT: PreferenciasSonido = {
   predeterminado: "campana_suave",
   descanso_entrenamiento: "energia_fit",
   por_alarma: {},
 };
 
+let cachedRawSoundPrefs: string | null | undefined = undefined;
+let cachedParsedSoundPrefs: PreferenciasSonido = PREFS_SONIDO_DEFAULT;
+
 export function obtenerPreferenciasSonido(): PreferenciasSonido {
-  if (typeof window === "undefined") return PREFS_DEFAULT;
+  if (typeof window === "undefined") return PREFS_SONIDO_DEFAULT;
   try {
     const raw = localStorage.getItem(SOUND_PREFS_KEY);
-    if (!raw) return PREFS_DEFAULT;
+    if (raw === cachedRawSoundPrefs) {
+      return cachedParsedSoundPrefs;
+    }
+    cachedRawSoundPrefs = raw;
+    if (!raw) {
+      cachedParsedSoundPrefs = PREFS_SONIDO_DEFAULT;
+      return cachedParsedSoundPrefs;
+    }
     const parsed = JSON.parse(raw) as Partial<PreferenciasSonido>;
-    return {
-      predeterminado: parsed.predeterminado ?? PREFS_DEFAULT.predeterminado,
+    cachedParsedSoundPrefs = {
+      predeterminado: parsed.predeterminado ?? PREFS_SONIDO_DEFAULT.predeterminado,
       descanso_entrenamiento:
-        parsed.descanso_entrenamiento ?? PREFS_DEFAULT.descanso_entrenamiento,
+        parsed.descanso_entrenamiento ??
+        PREFS_SONIDO_DEFAULT.descanso_entrenamiento,
       por_alarma: parsed.por_alarma ?? {},
     };
+    return cachedParsedSoundPrefs;
   } catch {
-    return PREFS_DEFAULT;
+    return PREFS_SONIDO_DEFAULT;
   }
+}
+
+export function suscribirPreferenciasSonido(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(SOUND_PREFS_EVENT, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(SOUND_PREFS_EVENT, callback);
+    window.removeEventListener("storage", callback);
+  };
 }
 
 export function guardarPreferenciasSonido(prefs: PreferenciasSonido): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(SOUND_PREFS_KEY, JSON.stringify(prefs));
+    const serialized = JSON.stringify(prefs);
+    localStorage.setItem(SOUND_PREFS_KEY, serialized);
+    cachedRawSoundPrefs = serialized;
+    cachedParsedSoundPrefs = prefs;
+    window.dispatchEvent(new Event(SOUND_PREFS_EVENT));
   } catch {
     // localStorage no disponible
   }

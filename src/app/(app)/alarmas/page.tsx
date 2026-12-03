@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import {
   Bell,
   BellOff,
@@ -19,7 +19,9 @@ import {
   CATALOGO_SONIDOS_ALARMA,
   guardarPreferenciasSonido,
   obtenerPreferenciasSonido,
+  PREFS_SONIDO_DEFAULT,
   reproducirSonidoAlarma,
+  suscribirPreferenciasSonido,
   type PreferenciasSonido,
   type TipoSonidoAlarma,
 } from "@/lib/alarmas/motor-alarmas-pwa";
@@ -58,8 +60,10 @@ export default function AlarmasPage() {
   const [sonidoActivo, setSonidoActivo] = useState(true);
   const [sonidoNuevaAlarma, setSonidoNuevaAlarma] =
     useState<TipoSonidoAlarma>("campana_suave");
-  const [prefsSonido, setPrefsSonido] = useState<PreferenciasSonido>(() =>
-    obtenerPreferenciasSonido(),
+  const prefsSonido = useSyncExternalStore(
+    suscribirPreferenciasSonido,
+    obtenerPreferenciasSonido,
+    () => PREFS_SONIDO_DEFAULT,
   );
   const [modalSonido, setModalSonido] = useState<ObjetivoModalSonido>(null);
   const [guardando, setGuardando] = useState(false);
@@ -67,13 +71,19 @@ export default function AlarmasPage() {
   const [pasosInput, setPasosInput] = useState("");
   const [pasosInicial, setPasosInicial] = useState<string | null>(null);
 
-  const [permisoNotif, setPermisoNotif] = useState<string>(() =>
-    typeof Notification !== "undefined" ? Notification.permission : "unsupported",
-  );
+  const [permisoNotif, setPermisoNotif] = useState<string>("default");
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    void Promise.resolve().then(() => {
+      if (typeof Notification === "undefined") {
+        setPermisoNotif("unsupported");
+      } else {
+        setPermisoNotif(Notification.permission);
+      }
+    });
+
     fetch("/api/private/nutricion/resumen", { credentials: "include" })
       .then((r) => (r.ok ? r.json() : null))
       .then((json) => {
@@ -111,7 +121,6 @@ export default function AlarmasPage() {
       ...prefsSonido,
       [campo]: valor,
     };
-    setPrefsSonido(next);
     guardarPreferenciasSonido(next);
     reproducirSonidoAlarma(valor);
     setMensaje("Preferencia de sonido actualizada.");
@@ -128,7 +137,6 @@ export default function AlarmasPage() {
         [alarmaId]: valor,
       },
     };
-    setPrefsSonido(next);
     guardarPreferenciasSonido(next);
     reproducirSonidoAlarma(valor);
     setMensaje("Tono de alarma actualizado.");
