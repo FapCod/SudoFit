@@ -18,11 +18,11 @@ export function generarCalentamientoParaRutina(
   const pasos: Omit<PasoCalentamiento, "orden">[] = [
     {
       id: "cal-cuello-escapulas",
-      titulo: "Movilidad Cervical y Escapular",
-      zona: "Cuello y espalda alta",
+      titulo: "Movilidad de cuello y espalda alta",
+      zona: "Cuello, hombros y omóplatos",
       duracion_segundos: 45,
       instruccion:
-        "Giros suaves de cuello en semicírculo y circulos amplios de hombros hacia atras sin encoger el trapecio. Ideal tras horas frente a la PC.",
+        "Giros suaves de cuello en semicírculo y círculos amplios de hombros hacia atrás, soltando la parte alta de la espalda. Ideal tras horas frente a la PC.",
     },
   ];
 
@@ -41,8 +41,8 @@ export function generarCalentamientoParaRutina(
   if (trabajaTrenSuperior) {
     pasos.push({
       id: "cal-hombros-torax",
-      titulo: "Rotaciones de Hombro y Apertura Toracica",
-      zona: "Manguito rotador y pectorales",
+      titulo: "Rotaciones de hombro y apertura de pecho",
+      zona: "Hombros y pecho",
       duracion_segundos: 45,
       instruccion:
         "Brazos en cruz haciendo circulos progresivos hacia adelante y atras, seguido de rotaciones externas de hombro con codos pegados al torso.",
@@ -53,7 +53,7 @@ export function generarCalentamientoParaRutina(
     pasos.push({
       id: "cal-cadera-rodillas",
       titulo: "Movilidad de Cadera y Bisagra sin Peso",
-      zona: "Cadera, rodillas y zona lumbar",
+      zona: "Cadera, rodillas y espalda baja",
       duracion_segundos: 45,
       instruccion:
         "Balanceos controlados de pierna adelante/atras sujetado de una silla y 10 sentadillas lentas sin peso bajando con control.",

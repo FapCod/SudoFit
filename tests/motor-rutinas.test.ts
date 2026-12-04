@@ -143,9 +143,9 @@ describe("motor-rutinas (RF-02)", () => {
       "piernas",
     ]);
     expect(pasos.length).toBe(4);
-    expect(pasos[0].titulo).toContain("Cervical");
-    expect(pasos.some((p) => p.titulo.includes("Hombro"))).toBe(true);
-    expect(pasos.some((p) => p.titulo.includes("Cadera"))).toBe(true);
+    expect(pasos[0].titulo.toLowerCase()).toContain("cuello");
+    expect(pasos.some((p) => p.titulo.toLowerCase().includes("hombro"))).toBe(true);
+    expect(pasos.some((p) => p.titulo.toLowerCase().includes("cadera"))).toBe(true);
   });
 
   it("adapta division, molestias articulares, limite de minutos y menores de 18", () => {

@@ -52,7 +52,7 @@ INSERT INTO public.catalogo_ejercicios (
   'https://cdn.jsdelivr.net/gh/FapCod/sudofit-assets@main/webp/0340-press-tumbado-con-agarre-neutro-con-mancuernas.webp',
   'https://cdn.jsdelivr.net/gh/FapCod/sudofit-assets@main/thumbs/0340-press-tumbado-con-agarre-neutro-con-mancuernas.webp',
   '["Tumbate boca arriba sobre una colchoneta en el suelo con las rodillas flexionadas y los pies firmes en el piso.","Sosten una mancuerna en cada mano con los codos a 45 grados del torso.","Baja controlando hasta que la parte posterior de los brazos toque suavemente el suelo.","Pausa un segundo sin rebotar y empuja las mancuernas hacia arriba hasta extender los codos."]'::jsonb,
-  '["Mantener escapulas apoyadas en la colchoneta y lumbares estables.","Evitar golpear los codos contra el suelo en la bajada controlada (2-3 segundos)."]'::jsonb,
+  '["Mantén los omóplatos (parte alta de la espalda) apoyados en la colchoneta y la espalda baja firme.","Evita golpear los codos contra el suelo en la bajada controlada (2-3 segundos)."]'::jsonb,
   2
 ),
 (

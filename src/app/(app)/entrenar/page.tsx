@@ -41,6 +41,12 @@ import {
   reproducirSonidoAlarma,
 } from "@/lib/alarmas/motor-alarmas-pwa";
 import { generarCalentamientoParaRutina } from "@/lib/domain/calentamiento";
+import { simplificarTerminoTecnico } from "@/lib/domain/lenguaje-claro";
+import {
+  normalizarDiasPreferidos,
+  ordenarRutinasDesdeDia,
+  resolverAsignacionSemanalRutinas,
+} from "@/lib/domain/rutina-hoy";
 import {
   cumpleEquipamientoCompleto,
   resolverEquipamientoCompatible,
@@ -117,6 +123,10 @@ export default function EntrenarPage() {
   const [diaExpandido, setDiaExpandido] = useState<number>(1);
   const [diaActivoIdx, setDiaActivoIdx] = useState(0);
   const [diaProximo, setDiaProximo] = useState(1);
+  const [rutinaHoyNum, setRutinaHoyNum] = useState<number | null>(null);
+  const [etiquetasSemanaPorDia, setEtiquetasSemanaPorDia] = useState<
+    Record<number, string[]>
+  >({});
 
   const [equipamientoUsuario, setEquipamientoUsuario] = useState<string[]>([
     "ninguno",
@@ -198,14 +208,43 @@ export default function EntrenarPage() {
         if (Array.isArray(p.molestias_zonas)) {
           setMolestiasPerfil(p.molestias_zonas);
         }
-        const proximoNum = Number(p.dia_inicio_rutina || 1);
+        const diasPreferidos = normalizarDiasPreferidos(
+          p.dias_semana_preferidos,
+          Number(p.dias_entrenamiento_semana || 3),
+        );
+        const asignacionSemanal = resolverAsignacionSemanalRutinas(
+          lista,
+          diasPreferidos,
+        );
+        setEtiquetasSemanaPorDia(asignacionSemanal.etiquetasSemanaPorNumeroDia);
+
+        const numHoy = asignacionSemanal.rutinaHoy?.numero_dia ?? null;
+        setRutinaHoyNum(numHoy);
+
+        const proximoNum =
+          numHoy ??
+          asignacionSemanal.rutinaProxima?.numero_dia ??
+          Number(p.dia_inicio_rutina || 1);
         setDiaProximo(proximoNum);
         setDiaExpandido(proximoNum);
 
         if (typeof window !== "undefined") {
-          const urlDia = Number(
-            new URLSearchParams(window.location.search).get("dia"),
-          );
+          try {
+            if (
+              window.sessionStorage.getItem("sudofit:force_rutina_tab") === "1"
+            ) {
+              window.sessionStorage.removeItem("sudofit:force_rutina_tab");
+              setTabPrincipal("rutina");
+              setVistaPreEntreno(false);
+            }
+          } catch {
+            // Ignorar
+          }
+          const params = new URLSearchParams(window.location.search);
+          if (params.get("tab") === "rutina") {
+            setTabPrincipal("rutina");
+          }
+          const urlDia = Number(params.get("dia"));
           const objetivo = urlDia > 0 ? urlDia : proximoNum;
           const idxMatch = lista.findIndex((r) => r.numero_dia === objetivo);
           if (idxMatch !== -1) {
@@ -238,6 +277,31 @@ export default function EntrenarPage() {
   useEffect(() => {
     void cargarDatos();
   }, [cargarDatos]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onResetRutina = () => {
+      try {
+        window.sessionStorage.removeItem("sudofit:force_rutina_tab");
+      } catch {
+        // Ignorar
+      }
+      setTabPrincipal("rutina");
+      setEditandoDiaId(null);
+      setDiaExpandido(diaProximo);
+      if (!modoGuiado) {
+        setVistaPreEntreno(false);
+      }
+    };
+    window.addEventListener("sudofit-reset-rutina-tab", onResetRutina);
+    return () =>
+      window.removeEventListener("sudofit-reset-rutina-tab", onResetRutina);
+  }, [diaProximo, modoGuiado]);
+
+  const rutinasMostradas = useMemo(
+    () => ordenarRutinasDesdeDia(rutinas, diaProximo),
+    [rutinas, diaProximo],
+  );
 
   const compatiblesSet = useMemo(
     () => resolverEquipamientoCompatible(equipamientoUsuario),
@@ -853,9 +917,14 @@ export default function EntrenarPage() {
 
           {/* Acordeones por dia */}
           <div className="space-y-3">
-            {rutinas.map((rutina, idxRut) => {
+            {rutinasMostradas.map((rutina) => {
+              const idxRut = rutinas.findIndex((r) => r.id === rutina.id);
               const abierto = diaExpandido === rutina.numero_dia;
-              const esProximo = rutina.numero_dia === diaProximo;
+              const esHoy = rutinaHoyNum === rutina.numero_dia;
+              const esProximo = !esHoy && rutina.numero_dia === diaProximo;
+              const diasSemanaTxt = (
+                etiquetasSemanaPorDia[rutina.numero_dia] ?? []
+              ).join(" · ");
               const enEdicion = editandoDiaId === rutina.id;
               const totalSeries = rutina.ejercicios.reduce(
                 (a, e) => a + e.series_objetivo,
@@ -904,7 +973,7 @@ export default function EntrenarPage() {
                     <div className="flex items-center gap-3 min-w-0">
                       <span
                         className={`flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-full text-[10px] font-black ${
-                          esProximo
+                          esHoy || esProximo
                             ? "bg-emerald-500 text-zinc-950"
                             : "bg-zinc-950 text-emerald-400 border border-zinc-800"
                         }`}
@@ -915,17 +984,24 @@ export default function EntrenarPage() {
                         </span>
                       </span>
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <p className="truncate text-sm font-black text-zinc-50 uppercase">
                             {rutina.titulo}
                           </p>
-                          {esProximo && (
+                          {esHoy ? (
                             <span className="shrink-0 rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-black text-zinc-950 uppercase">
-                              Próximo
+                              Te toca hoy
                             </span>
+                          ) : (
+                            esProximo && (
+                              <span className="shrink-0 rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-black text-zinc-950 uppercase">
+                                Próximo
+                              </span>
+                            )
                           )}
                         </div>
                         <p className="mt-0.5 text-xs text-zinc-400">
+                          {diasSemanaTxt ? `${diasSemanaTxt} · ` : ""}
                           {duracion} min ·{" "}
                           {rutina.es_descanso_activo
                             ? "Descanso activo"
@@ -1326,7 +1402,7 @@ export default function EntrenarPage() {
                         {ej.nombre}
                       </p>
                       <p className="text-xs capitalize text-zinc-400">
-                        {ej.grupo_muscular} ·{" "}
+                        {simplificarTerminoTecnico(ej.grupo_muscular)} ·{" "}
                         {ej.equipamiento_requerido.replaceAll("_", " ")}
                       </p>
                       <div className="mt-1 flex items-center gap-2">

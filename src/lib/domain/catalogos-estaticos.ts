@@ -97,7 +97,7 @@ export const ALARMAS_PREDETERMINADAS = [
     activa: true,
   },
   {
-    etiqueta: "Pausa activa 12:00 PM: movilidad cervical y 1 vaso de agua",
+    etiqueta: "Pausa activa 12:00 PM: mover cuello y hombros + 1 vaso de agua",
     hora_alarma: "12:00:00",
     dias_semana: [1, 2, 3, 4, 5],
     sonido_activo: true,
@@ -125,22 +125,22 @@ export const AVISO_SEGURIDAD_FOTOS = {
 
 export const GUIAS_POSTURA_OFICINA = [
   {
-    zona: "Cuello y trapecio superior",
+    zona: "Cuello y parte alta de hombros",
     duracion_min: 5,
     indicacion:
-      "Inclinaciones suaves de cabeza + automasaje con dedos o pelota contra la pared sobre fibras superiores del trapecio.",
+      "Inclinaciones suaves de cabeza + masaje suave con dedos o pelota contra la pared sobre los hombros y parte alta de la espalda.",
   },
   {
-    zona: "Espalda alta y toracica",
+    zona: "Espalda alta y media",
     duracion_min: 5,
     indicacion:
-      "Extensiones toracicas sobre el respaldo de la silla y rotaciones en cuadrupedia (thread the needle).",
+      "Estira la espalda hacia atrás sobre el respaldo de la silla y haz giros suaves de tronco apoyado en manos y rodillas.",
   },
   {
-    zona: "Zona lumbar y flexores de cadera",
+    zona: "Espalda baja y frente de cadera",
     duracion_min: 8,
     indicacion:
-      "Estiramiento de psoas en zancada arrodillada + liberacion suave de gluteo medio sentado con pelota.",
+      "Estiramiento suave de cadera dando un paso largo con rodilla apoyada + masaje suave en glúteo sentado con pelota.",
   },
 ];
 
@@ -180,7 +180,7 @@ export const FRASES_MOTIVACIONALES_CONSEJO: ConsejoMotivacionalItem[] = [
   },
   {
     frase: "Cada serie difícil es un depósito en tu salud futura.",
-    detalle: "Sostén la fase excéntrica 2 segundos y siente el trabajo.",
+    detalle: "Controla la bajada 2 segundos y siente trabajar el músculo.",
   },
   {
     frase: "Pasar 8 horas sentado no define tu físico si te mueves con intención.",

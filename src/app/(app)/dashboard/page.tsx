@@ -27,6 +27,10 @@ import { usePwaRuntime } from "@/components/PwaRuntimeProvider";
 import { DesgloseMetasFormula } from "@/components/DesgloseMetasModal";
 import { DIAS_SEMANA_OPCIONES } from "@/lib/domain/catalogos-onboarding";
 import {
+  normalizarDiasPreferidos,
+  resolverAsignacionSemanalRutinas,
+} from "@/lib/domain/rutina-hoy";
+import {
   FRASES_MOTIVACIONALES_CONSEJO,
   GUIAS_POSTURA_OFICINA,
 } from "@/lib/domain/catalogos-estaticos";
@@ -276,8 +280,29 @@ export default function DashboardPage() {
       });
     } finally {
       setCargando(false);
+      setNavegandoEntreno(false);
     }
   }, [router]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const limpiarCarga = () => setNavegandoEntreno(false);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        setNavegandoEntreno(false);
+      }
+    };
+    window.addEventListener("pageshow", limpiarCarga);
+    window.addEventListener("popstate", limpiarCarga);
+    window.addEventListener("focus", limpiarCarga);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pageshow", limpiarCarga);
+      window.removeEventListener("popstate", limpiarCarga);
+      window.removeEventListener("focus", limpiarCarga);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
 
   useEffect(() => {
     void cargarTodo();
@@ -362,20 +387,21 @@ export default function DashboardPage() {
   const { perfil, resumen, rutinas, entrenosCompletadosSemana, sesionHoy, diasSinPesarse, ajustePendiente } =
     state;
 
-  const diasPreferidos =
-    perfil.dias_semana_preferidos && perfil.dias_semana_preferidos.length > 0
-      ? [...perfil.dias_semana_preferidos].sort((a, b) => a - b)
-      : Array.from(
-          { length: perfil.dias_entrenamiento_semana },
-          (_, idx) => idx + 1,
-        );
+  const diasPreferidos = normalizarDiasPreferidos(
+    perfil.dias_semana_preferidos,
+    perfil.dias_entrenamiento_semana,
+  );
 
   // Asignar cada dia elegido de la semana a la rutina correspondiente
   const esDiaEntrenoSeleccionado = diasPreferidos.includes(diaSeleccionado);
-  const idxEnSemana = diasPreferidos.indexOf(diaSeleccionado);
+  const { rutinaHoy: rutinaDelDiaSeleccionado } = resolverAsignacionSemanalRutinas(
+    rutinas,
+    diasPreferidos,
+    diaSeleccionado,
+  );
   const rutinaSeleccionada =
     esDiaEntrenoSeleccionado && rutinas.length > 0
-      ? rutinas[idxEnSemana % rutinas.length]
+      ? rutinaDelDiaSeleccionado
       : null;
   const esHoySeleccionado = diaSeleccionado === isoHoy;
 
@@ -669,6 +695,7 @@ export default function DashboardPage() {
               onClick={() => {
                 if (!tourHecho) reproducirClickSuave();
                 setNavegandoEntreno(true);
+                window.setTimeout(() => setNavegandoEntreno(false), 3500);
               }}
               className="flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-zinc-950 px-5 text-sm font-black text-emerald-400 uppercase transition hover:bg-zinc-900"
             >

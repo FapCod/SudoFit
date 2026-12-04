@@ -173,10 +173,10 @@ function slot(
 }
 
 const DIA_DESCANSO_ACTIVO: PlantillaDia = {
-  titulo: "Descanso Activo, Movilidad y Masaje Miofascial",
+  titulo: "Descanso Activo, Movilidad y Soltura Muscular",
   descansoActivo: true,
   recomendacion:
-    "Caminata ligera 35-45 min + movilidad cervical/toracica + automasaje descontracturante en cuello, espalda alta y zona lumbar.",
+    "Caminata ligera 35-45 min + movilidad de cuello y espalda alta + masaje suave en cuello, hombros y espalda baja.",
   slots: [],
 };
 
@@ -978,7 +978,7 @@ export function generarResumenPlanAdaptativo(
     );
   } else {
     explicaciones.push(
-      "Ganar musculo: trabajo en 8-12 repeticiones cerca del fallo tecnico con control excentrico.",
+      "Ganar músculo: trabajo en 8-12 repeticiones cerca de tu límite con bajada controlada.",
     );
   }
   const focosReales = musculos_prioritarios.filter((m) => m !== "todo_cuerpo");

@@ -26,6 +26,10 @@ import {
 import { CalculadoraDiscosWidget } from "@/components/CalculadoraDiscosWidget";
 import type { PasoCalentamiento } from "@/lib/domain/calentamiento";
 import {
+  simplificarListaTecnica,
+  simplificarTerminoTecnico,
+} from "@/lib/domain/lenguaje-claro";
+import {
   obtenerPreferenciasSonido,
   reproducirSonidoAlarma,
   reproducirTicReloj,
@@ -49,6 +53,7 @@ export interface EjercicioGuiadoItem {
     musculos_secundarios: string[];
     equipamiento_requerido: string;
     ruta_animacion: string;
+    instrucciones_tecnica?: string[] | null;
     claves_tecnica_segura: string[];
   } | null;
   marca_anterior: {
@@ -100,7 +105,99 @@ interface Props {
   onInventarioGuardado: (inv: InventarioDiscos) => void;
 }
 
-const SEGUNDOS_PREPARADOS = 6;
+const SEGUNDOS_PREPARADOS = 15;
+
+function InputsCargaSerie({
+  pesoInicial,
+  repsInicial,
+  unidadCargas,
+  onAbrirDiscos,
+  onChangeValores,
+}: {
+  pesoInicial: number;
+  repsInicial: number;
+  unidadCargas: "kg" | "lb";
+  onAbrirDiscos: () => void;
+  onChangeValores: (peso: number, reps: number) => void;
+}) {
+  const [pesoTexto, setPesoTexto] = useState<string>(() =>
+    pesoInicial > 0 ? String(pesoInicial) : "",
+  );
+  const [repsTexto, setRepsTexto] = useState<string>(() =>
+    repsInicial > 0 ? String(repsInicial) : "",
+  );
+
+  const handlePesoChange = (raw: string) => {
+    let limpio = raw.replace(",", ".").replace(/[^0-9.]/g, "");
+    const primerPunto = limpio.indexOf(".");
+    if (primerPunto !== -1) {
+      limpio =
+        limpio.slice(0, primerPunto + 1) +
+        limpio.slice(primerPunto + 1).replace(/\./g, "");
+    }
+    limpio = limpio.replace(/^0+(?=\d)/, "");
+    setPesoTexto(limpio);
+    const pesoNum = limpio === "" || limpio === "." ? 0 : Number(limpio);
+    const repsNum = repsTexto === "" ? 0 : Number(repsTexto);
+    onChangeValores(
+      Number.isFinite(pesoNum) ? pesoNum : 0,
+      Number.isFinite(repsNum) ? repsNum : 0,
+    );
+  };
+
+  const handleRepsChange = (raw: string) => {
+    const limpio = raw.replace(/[^0-9]/g, "").replace(/^0+(?=\d)/, "");
+    setRepsTexto(limpio);
+    const repsNum = limpio === "" ? 0 : Number(limpio);
+    const pesoNum =
+      pesoTexto === "" || pesoTexto === "." ? 0 : Number(pesoTexto);
+    onChangeValores(
+      Number.isFinite(pesoNum) ? pesoNum : 0,
+      Number.isFinite(repsNum) ? repsNum : 0,
+    );
+  };
+
+  return (
+    <div className="grid grid-cols-2 gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4">
+      <div>
+        <label className="mb-1 flex items-center justify-between text-[11px] text-zinc-400">
+          <span>Peso ({unidadCargas})</span>
+          <button
+            type="button"
+            onClick={onAbrirDiscos}
+            className="inline-flex items-center gap-1 text-emerald-400 hover:underline"
+          >
+            <Calculator className="h-3 w-3" /> Discos
+          </button>
+        </label>
+        <input
+          type="text"
+          inputMode="decimal"
+          value={pesoTexto}
+          placeholder="0"
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => handlePesoChange(e.target.value)}
+          className="min-h-[48px] w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-center text-base font-black text-zinc-50 outline-none focus:border-emerald-500"
+        />
+      </div>
+
+      <div>
+        <label className="mb-1 block text-[11px] text-zinc-400">
+          Repeticiones
+        </label>
+        <input
+          type="text"
+          inputMode="numeric"
+          value={repsTexto}
+          placeholder="0"
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => handleRepsChange(e.target.value)}
+          className="min-h-[48px] w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-center text-base font-black text-zinc-50 outline-none focus:border-emerald-500"
+        />
+      </div>
+    </div>
+  );
+}
 
 function estimar1RM(peso: number, reps: number): number {
   if (peso <= 0) return reps;
@@ -208,9 +305,59 @@ export function EntrenamientoGuiadoPlayer({
   const [notasSesion, setNotasSesion] = useState("");
   const [guardandoFinal, setGuardandoFinal] = useState(false);
   const [modalGuardado, setModalGuardado] = useState(false);
+  const [pantallaActivaLock, setPantallaActivaLock] = useState(false);
 
   const pasoCalentamientoActual = calentamiento[indiceCalentamiento] ?? null;
   const ejercicioActual = ejercicios[indiceEjercicio] ?? null;
+  const mantenerPantallaEncendida = fase !== "completado";
+
+  // Evitar que la pantalla del celular se apague mientras entrenas (Wake Lock API)
+  useEffect(() => {
+    if (typeof window === "undefined" || !mantenerPantallaEncendida) return;
+    const nav = navigator as Navigator & {
+      wakeLock?: {
+        request: (type: "screen") => Promise<{
+          release: () => Promise<void>;
+        }>;
+      };
+    };
+    if (!nav.wakeLock?.request) return;
+
+    let activo = true;
+    let sentinel: { release: () => Promise<void> } | null = null;
+
+    const solicitarWakeLock = async () => {
+      try {
+        if (document.visibilityState !== "visible") return;
+        const lock = await nav.wakeLock!.request("screen");
+        if (!activo) {
+          await lock.release().catch(() => undefined);
+          return;
+        }
+        sentinel = lock;
+        setPantallaActivaLock(true);
+      } catch {
+        setPantallaActivaLock(false);
+      }
+    };
+
+    void solicitarWakeLock();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void solicitarWakeLock();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      activo = false;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (sentinel) {
+        void sentinel.release().catch(() => undefined);
+        sentinel = null;
+      }
+    };
+  }, [mantenerPantallaEncendida]);
 
   const seriesCompletadasActual = ejercicioActual
     ? (seriesPorEjercicio[ejercicioActual.ejercicio_id]?.length ?? 0)
@@ -436,6 +583,21 @@ export function EntrenamientoGuiadoPlayer({
     : { peso: 0, reps: 10, rpe: 8 };
 
   const cat = ejercicioActual?.catalogo;
+  const clavesClaras = useMemo(
+    () => simplificarListaTecnica(cat?.claves_tecnica_segura),
+    [cat?.claves_tecnica_segura],
+  );
+  const instruccionesClaras = useMemo(
+    () => simplificarListaTecnica(cat?.instrucciones_tecnica),
+    [cat?.instrucciones_tecnica],
+  );
+  const musculoObjetivoClaro = cat?.musculo_objetivo
+    ? simplificarTerminoTecnico(cat.musculo_objetivo)
+    : "";
+  const musculosSecundariosClaros = useMemo(
+    () => simplificarListaTecnica(cat?.musculos_secundarios),
+    [cat?.musculos_secundarios],
+  );
   const minsCrono = Math.floor(segundosSesion / 60);
   const segsCrono = segundosSesion % 60;
   const cronoTxt = `${minsCrono}:${String(segsCrono).padStart(2, "0")}`;
@@ -469,6 +631,9 @@ export function EntrenamientoGuiadoPlayer({
               : fase === "completado"
                 ? "Entrenamiento finalizado"
                 : `${cronoTxt} · Faltan ~${minsFaltan} min`}
+            {mantenerPantallaEncendida && pantallaActivaLock
+              ? " · Pantalla encendida"
+              : ""}
           </p>
         </div>
 
@@ -596,29 +761,47 @@ export function EntrenamientoGuiadoPlayer({
               }}
               className="min-h-[46px] rounded-xl border border-zinc-700 bg-zinc-950 px-4 text-xs font-semibold text-zinc-300 hover:bg-zinc-800"
             >
-              Ya calente, ir a entrenar
+              Ya calenté, ir a entrenar
             </button>
           </div>
+
+          {ejercicios[0]?.catalogo?.nombre && (
+            <p className="text-xs text-zinc-400">
+              Luego empezarás con:{" "}
+              <strong className="text-zinc-200">
+                1. {ejercicios[0].catalogo.nombre}
+              </strong>
+            </p>
+          )}
         </div>
       )}
 
       {/* FASE 1: PREPARADOS */}
       {fase === "preparados" && ejercicioActual && (
-        <div className="flex flex-col items-center space-y-5 py-3 text-center">
+        <div className="flex flex-col items-center space-y-4 py-3 text-center">
           <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300">
-            Preparate para empezar
+            Prepárate · Lee el ejercicio antes de empezar
           </span>
 
           <div>
-            <h2 className="text-2xl font-bold text-zinc-50">
+            <p className="text-[11px] font-bold tracking-wider text-zinc-400 uppercase">
+              Ejercicio {indiceEjercicio + 1} de {ejercicios.length} ·{" "}
+              {cat?.grupo_muscular ?? "General"}
+            </p>
+            <h2 className="mt-0.5 text-2xl font-bold text-zinc-50">
               {ejercicioActual.orden}. {cat?.nombre ?? "Ejercicio"}
             </h2>
-            <p className="mt-1 text-xs text-zinc-400">
+            <p className="mt-1 text-xs text-zinc-300">
               {ejercicioActual.series_objetivo} series ×{" "}
               {ejercicioActual.repeticiones_min}-
               {ejercicioActual.repeticiones_max} reps · Descanso{" "}
               {ejercicioActual.descanso_segundos ?? descansoPreset}s
             </p>
+            {musculoObjetivoClaro && (
+              <p className="mt-1 text-xs text-emerald-400">
+                Trabaja: <strong>{musculoObjetivoClaro}</strong>
+              </p>
+            )}
           </div>
 
           <AnilloTemporizador
@@ -627,23 +810,35 @@ export function EntrenamientoGuiadoPlayer({
             colorStroke="#10b981"
           />
 
-          <button
-            type="button"
-            onClick={() => setTicRelojActivo((v) => !v)}
-            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-950 px-3 text-[11px] font-semibold text-zinc-300 transition hover:border-emerald-400/50"
-          >
-            {sonidoActivo && ticRelojActivo ? (
-              <>
-                <Clock className="h-3.5 w-3.5 text-emerald-400" />
-                Sonido de reloj: Activado
-              </>
-            ) : (
-              <>
-                <VolumeX className="h-3.5 w-3.5 text-zinc-500" />
-                Sonido de reloj: Apagado
-              </>
-            )}
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTicRelojActivo((v) => !v)}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-950 px-3 text-[11px] font-semibold text-zinc-300 transition hover:border-emerald-400/50"
+            >
+              {sonidoActivo && ticRelojActivo ? (
+                <>
+                  <Clock className="h-3.5 w-3.5 text-emerald-400" />
+                  Sonido de reloj: Activado
+                </>
+              ) : (
+                <>
+                  <VolumeX className="h-3.5 w-3.5 text-zinc-500" />
+                  Sonido de reloj: Apagado
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTotalesTimer((t) => t + 10);
+                setSegundosTimer((s) => s + 10);
+              }}
+              className="inline-flex min-h-[36px] items-center rounded-full border border-zinc-700 bg-zinc-950 px-3 text-[11px] font-bold text-zinc-200 hover:border-emerald-500/50"
+            >
+              + 10s para leer
+            </button>
+          </div>
 
           {cat?.ruta_animacion && (
             <div className="relative h-44 w-full max-w-xs overflow-hidden rounded-2xl border border-zinc-800 bg-white p-2">
@@ -655,6 +850,25 @@ export function EntrenamientoGuiadoPlayer({
                 unoptimized
                 className="object-contain"
               />
+            </div>
+          )}
+
+          {(instruccionesClaras.length > 0 || clavesClaras.length > 0) && (
+            <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-950/75 p-4 text-left space-y-2">
+              <p className="text-[11px] font-extrabold tracking-wider text-emerald-400 uppercase">
+                Cómo hacerlo rápido
+              </p>
+              <ul className="space-y-1.5 text-xs text-zinc-200">
+                {(instruccionesClaras.length > 0
+                  ? instruccionesClaras.slice(0, 3)
+                  : clavesClaras.slice(0, 3)
+                ).map((paso, idx) => (
+                  <li key={idx} className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                    <span>{paso}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 
@@ -712,8 +926,8 @@ export function EntrenamientoGuiadoPlayer({
               Serie <strong className="text-zinc-100">{serieActualNum}</strong>{" "}
               de {ejercicioActual.series_objetivo} ·{" "}
               {ejercicioActual.repeticiones_min}-
-              {ejercicioActual.repeticiones_max} reps · Dejá 1–2 reps en
-              recámara
+              {ejercicioActual.repeticiones_max} reps · Que te queden 1–2 reps
+              de reserva
             </p>
           </div>
 
@@ -744,51 +958,20 @@ export function EntrenamientoGuiadoPlayer({
           )}
 
           {/* Registro de peso y repeticiones */}
-          <div className="grid grid-cols-2 gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4">
-            <div>
-              <label className="mb-1 flex items-center justify-between text-[11px] text-zinc-400">
-                <span>Peso ({unidadCargas})</span>
-                <button
-                  type="button"
-                  onClick={() => setMostrarDiscosModal(true)}
-                  className="inline-flex items-center gap-1 text-emerald-400 hover:underline"
-                >
-                  <Calculator className="h-3 w-3" /> Discos
-                </button>
-              </label>
-              <input
-                type="number"
-                step="0.5"
-                min={0}
-                value={vals.peso}
-                onChange={(e) =>
-                  onActualizarInput(ejercicioActual.ejercicio_id, {
-                    ...vals,
-                    peso: Number(e.target.value),
-                  })
-                }
-                className="min-h-[48px] w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-center text-base font-black text-zinc-50 outline-none focus:border-emerald-500"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-[11px] text-zinc-400">
-                Repeticiones
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={vals.reps}
-                onChange={(e) =>
-                  onActualizarInput(ejercicioActual.ejercicio_id, {
-                    ...vals,
-                    reps: Number(e.target.value),
-                  })
-                }
-                className="min-h-[48px] w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-center text-base font-black text-zinc-50 outline-none focus:border-emerald-500"
-              />
-            </div>
-          </div>
+          <InputsCargaSerie
+            key={ejercicioActual.ejercicio_id}
+            pesoInicial={vals.peso}
+            repsInicial={vals.reps}
+            unidadCargas={unidadCargas}
+            onAbrirDiscos={() => setMostrarDiscosModal(true)}
+            onChangeValores={(nuevoPeso, nuevasReps) =>
+              onActualizarInput(ejercicioActual.ejercicio_id, {
+                ...vals,
+                peso: nuevoPeso,
+                reps: nuevasReps,
+              })
+            }
+          />
 
           {sobrecargaMsg[ejercicioActual.ejercicio_id] && (
             <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
@@ -821,7 +1004,7 @@ export function EntrenamientoGuiadoPlayer({
             </button>
             <button
               type="button"
-              onClick={() => pasarAlEjercicio(indiceEjercicio + 1, false)}
+              onClick={() => pasarAlEjercicio(indiceEjercicio + 1, true)}
               className="flex min-h-[40px] items-center gap-1 rounded-xl border border-zinc-800 px-3 text-xs text-zinc-300 hover:bg-zinc-800"
             >
               {indiceEjercicio + 1 >= ejercicios.length
@@ -841,10 +1024,16 @@ export function EntrenamientoGuiadoPlayer({
               Descanso
             </p>
             <h2 className="mt-1 text-lg font-black text-zinc-50 uppercase">
-              Lo que viene · Serie {serieActualNum} de{" "}
-              {ejercicioActual.series_objetivo}
+              {seriesCompletadasActual === 0
+                ? "Siguiente ejercicio · Serie 1"
+                : `Lo que viene · Serie ${serieActualNum} de ${ejercicioActual.series_objetivo}`}
             </h2>
             <p className="text-xs text-emerald-400">{cat?.nombre}</p>
+            {seriesCompletadasActual === 0 && (clavesClaras[0] || instruccionesClaras[0]) && (
+              <p className="mt-1.5 max-w-sm text-[11px] text-zinc-300">
+                Tip: {instruccionesClaras[0] ?? clavesClaras[0]}
+              </p>
+            )}
           </div>
 
           <AnilloTemporizador
@@ -1137,7 +1326,7 @@ export function EntrenamientoGuiadoPlayer({
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-4 backdrop-blur-sm sm:items-center"
         >
-          <div className="w-full max-w-md rounded-3xl border border-zinc-700 bg-zinc-900 p-5 space-y-4">
+          <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-3xl border border-zinc-700 bg-zinc-900 p-5 space-y-4">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="text-lg font-black text-zinc-50 uppercase">
@@ -1169,15 +1358,28 @@ export function EntrenamientoGuiadoPlayer({
 
             <p className="text-xs text-zinc-300">
               Trabaja:{" "}
-              <strong className="text-emerald-400">{cat.musculo_objetivo}</strong>{" "}
-              {cat.musculos_secundarios?.length > 0
-                ? `· también ${cat.musculos_secundarios.join(", ")}`
+              <strong className="text-emerald-400">{musculoObjetivoClaro}</strong>{" "}
+              {musculosSecundariosClaros.length > 0
+                ? `· también ${musculosSecundariosClaros.join(", ")}`
                 : ""}
             </p>
 
-            {cat.claves_tecnica_segura.length > 0 && (
+            {instruccionesClaras.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold tracking-wider text-zinc-400 uppercase">
+                  Paso a paso
+                </p>
+                <ol className="list-decimal space-y-1 pl-4 text-xs text-zinc-200">
+                  {instruccionesClaras.map((paso, i) => (
+                    <li key={i}>{paso}</li>
+                  ))}
+                </ol>
+              </div>
+            )}
+
+            {clavesClaras.length > 0 && (
               <ul className="space-y-1.5 text-xs text-zinc-200">
-                {cat.claves_tecnica_segura.map((clave, i) => (
+                {clavesClaras.map((clave, i) => (
                   <li key={i} className="flex items-start gap-2">
                     <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
                     <span>{clave}</span>

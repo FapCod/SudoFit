@@ -79,6 +79,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   const esActivo = (href: string) =>
     pathname === href || pathname.startsWith(`${href}/`);
 
+  const notificarIrARutina = () => {
+    if (typeof window === "undefined") return;
+    try {
+      window.sessionStorage.setItem("sudofit:force_rutina_tab", "1");
+    } catch {
+      // Ignorar
+    }
+    window.dispatchEvent(new CustomEvent("sudofit-reset-rutina-tab"));
+  };
+
   return (
     <div className="flex min-h-screen w-full max-w-full flex-col overflow-x-hidden bg-zinc-950 text-zinc-100 md:flex-row">
       {/* Sidebar Desktop */}
@@ -109,12 +119,23 @@ export function AppShell({ children }: { children: ReactNode }) {
                   ["/entrenar", "/progreso", "/perfil"].includes(item.href)) ||
                 (tourHighlight === "quick_add" &&
                   ["/nutricion", "/progreso", "/alarmas"].includes(item.href));
-              return (
+              const notificarIrARutina = () => {
+    if (typeof window === "undefined") return;
+    try {
+      window.sessionStorage.setItem("sudofit:force_rutina_tab", "1");
+    } catch {
+      // Ignorar
+    }
+    window.dispatchEvent(new CustomEvent("sudofit-reset-rutina-tab"));
+  };
+
+  return (
                 <Link
                   key={item.href}
                   href={item.href}
                   onClick={() => {
                     if (tourHighlight) reproducirClickSuave();
+                    if (item.href === "/entrenar") notificarIrARutina();
                   }}
                   className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition ${
                     resaltadoTour
@@ -293,7 +314,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
               <Link
                 href="/entrenar"
-                onClick={() => setModalRapidoAbierto(false)}
+                onClick={() => {
+                  notificarIrARutina();
+                  setModalRapidoAbierto(false);
+                }}
                 className="flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/70 p-3.5 transition hover:border-emerald-500/50"
               >
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
@@ -352,6 +376,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           href="/entrenar"
           onClick={() => {
             if (tourHighlight) reproducirClickSuave();
+            notificarIrARutina();
           }}
           className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-[11px] font-medium transition ${
             tourHighlight === "nav_tabs"

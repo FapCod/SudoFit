@@ -117,9 +117,9 @@ export function calcularPlanMetabolico(
   }
 
   const recomendacionesRecuperacion = [
-    "Caminata ligera de 30 a 45 minutos al aire libre para elevar el gasto diario sin impacto articular.",
-    "Movilidad articular de cadera, hombros y columna toracica (10 minutos) para contrarrestar la postura sentado.",
-    "Automasaje miofascial con pelota de tenis o masaje descontracturante en cuello, trapecio superior y zona lumbar.",
+    "Caminata ligera de 30 a 45 minutos al aire libre para quemar calorías sin cansar tus articulaciones.",
+    "Movilidad suave de cadera, hombros y espalda alta (10 minutos) para contrarrestar la postura sentado.",
+    "Masaje suave con pelota de tenis para soltar tensión en cuello, hombros y espalda baja.",
   ];
 
   return {
